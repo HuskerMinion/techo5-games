@@ -188,6 +188,7 @@ func (a *App) setStdin(w io.WriteCloser) {
 	a.startInputsLocked()  // cage is up: RetroArch runs in it
 	a.overlay, a.overlayKnown = overlayPad, false
 	a.content, a.statusSeen = "", false
+	a.reloads++ // a settle from before this start never marks it settled
 	a.mu.Unlock()
 	go a.watch(w)
 }

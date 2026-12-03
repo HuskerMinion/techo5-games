@@ -181,7 +181,7 @@ func (c Config) PointerCommand() (argv, env []string, ok bool) {
 }
 
 // InputsCommand is the command line and environment that pass the lent devices to a running session:
-// vinput into cage on DRM, vinput-x into Xorg on a framebuffer. ok is false for neither: ok is false.
+// vinput into cage on DRM, vinput-x into Xorg on a framebuffer; ok is false for any other display.
 func (c Config) InputsCommand(paths []string) (argv, env []string, ok bool) {
 	loader := []string{runtime.Loader(c.Root), "--library-path", runtime.LibPath(c.Root)}
 	switch c.Display.Kind {

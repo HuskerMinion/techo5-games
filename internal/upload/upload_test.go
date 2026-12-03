@@ -289,3 +289,15 @@ func TestBigZipUnpacked(t *testing.T) {
 	}
 	assertNoTemp(t, f.s.Dir)
 }
+
+func TestClearTemp(t *testing.T) {
+	s := &Server{Dir: t.TempDir()}
+	for _, n := range []string{".upload-1", ".unpack-2", "Game.nes"} {
+		os.WriteFile(filepath.Join(s.Dir, n), nil, 0o600)
+	}
+	s.ClearTemp()
+	if m, _ := filepath.Glob(filepath.Join(s.Dir, "*")); len(m) != 1 {
+		t.Fatalf("left %v", m)
+	}
+	assertNoTemp(t, s.Dir)
+}

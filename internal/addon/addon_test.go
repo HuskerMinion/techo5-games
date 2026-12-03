@@ -92,6 +92,7 @@ type harness struct {
 func init() {
 	overlaySettle = 0
 	statusEvery = time.Hour // the tests answer GET_STATUS themselves
+	statusFirst = 0
 }
 
 func newHarness(t *testing.T) *harness {

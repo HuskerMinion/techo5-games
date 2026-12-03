@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 
 	"github.com/HuskerMinion/techo5-games/internal/display"
@@ -90,6 +91,8 @@ func main() {
 	}
 	if linked, err := runtime.LinkCores(rt.Root(), coreDir); err != nil {
 		slog.Warn("games: the add-on's own cores were not linked", "err", err)
+	} else if !slices.Contains(linked, "vice_x64sc_libretro.so") || !slices.Contains(linked, "mupen64plus_next_libretro.so") {
+		slog.Warn("games: the C64 or N64 core is missing beside the program", "dir", coreDir, "found", linked)
 	} else {
 		slog.Info("games: cores", "own", linked)
 	}

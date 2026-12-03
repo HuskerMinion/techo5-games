@@ -27,11 +27,34 @@ const (
 )
 
 // statusEvery is how often RetroArch is asked what is running, to see a game load or close.
-var statusEvery = 2 * time.Second
+// statusFirst is how often it is asked as it starts, until it answers (0: not waited for).
+var (
+	statusEvery = 2 * time.Second
+	statusFirst = 250 * time.Millisecond
+	startWait   = 30 * time.Second
+)
 
 // watch sets the overlay once RetroArch has settled after starting with stdin w, then asks it what is
-// running every statusEvery until it stops or starts again.
+// running every statusEvery until it stops or starts again. RetroArch is settled overlaySettle after
+// its first answer: an answer says its loop reads commands, and cage, RetroArch and its overlays take
+// longer to start on a slow board than any fixed wait would allow.
 func (a *App) watch(w io.WriteCloser) {
+	if statusFirst > 0 {
+		for end := time.Now().Add(startWait); time.Now().Before(end); time.Sleep(statusFirst) {
+			a.mu.Lock()
+			same, seen := a.stdin == w, a.statusSeen
+			a.mu.Unlock()
+			if !same {
+				return
+			}
+			if seen {
+				break
+			}
+			if a.Command(cmdStatus) != nil {
+				return
+			}
+		}
+	}
 	time.Sleep(overlaySettle)
 	a.mu.Lock()
 	same := a.stdin == w
@@ -78,9 +101,9 @@ func (a *App) contentChangedLocked() {
 	}()
 }
 
-// overlaySettle is how long after RetroArch starts the overlay is first set: RetroArch loads it as it
-// starts, and a switch before that is lost.
-var overlaySettle = 2 * time.Second
+// overlaySettle is how long after RetroArch first answers (or a game loads) the overlay is set:
+// RetroArch loads its overlays then, and a switch before that is lost.
+var overlaySettle = time.Second
 
 // isGamepad says whether a lent input device is a game pad: it has a pad's or a joystick's buttons
 // (BTN_SOUTH or BTN_JOYSTICK). A keyboard's mouse part is not one, whatever TECHO5 calls it.

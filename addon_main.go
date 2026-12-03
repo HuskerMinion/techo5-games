@@ -57,6 +57,7 @@ func runAddon(ctx context.Context, base session.Config, restarts, rotate int) {
 	svc.ControlsFile = filepath.Join(base.Data, "controls-hidden")
 	svc.LoadControls()
 	up := &upload.Server{Dir: filepath.Join(base.Data, "games"), Reserve: uploadReserve, OnChange: svc.UploadsChanged}
+	up.ClearTemp()
 	svc.Uploads = up
 	svc.Address = func() string {
 		if ip := lanIP(); ip != "" {

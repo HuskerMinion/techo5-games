@@ -97,6 +97,17 @@ func (s *Server) freeSpace() (uint64, error) {
 	return st.Bavail * uint64(st.Bsize), nil
 }
 
+// ClearTemp removes what an upload stopped by a crash or a power cut left in Dir: the partial upload
+// and unpack files, which the page never lists.
+func (s *Server) ClearTemp() {
+	for _, pat := range []string{".upload-*", ".unpack-*"} {
+		m, _ := filepath.Glob(filepath.Join(s.Dir, pat))
+		for _, f := range m {
+			os.Remove(f)
+		}
+	}
+}
+
 // Open opens the page for d with a new code, and returns the code. A browser let in before needs the
 // new code.
 func (s *Server) Open(d time.Duration) string {
