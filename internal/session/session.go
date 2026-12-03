@@ -118,6 +118,7 @@ func (c Config) Env() []string {
 		// RetroArch is built with Qt: should anything in it start Qt, the offscreen platform (the only
 		// one kept, Trim) gives it an unseen window, where no platform at all aborted RetroArch.
 		"QT_QPA_PLATFORM": "offscreen",
+		"QT_PLUGIN_PATH":  c.rp("usr/lib/qt6/plugins"), // Qt's own is /usr/lib/qt6/plugins, outside the runtime
 		// A fallback for anything the relocation missed: usr/lib/pulseaudio and usr/lib/libproxy are
 		// libpulse's and libproxy's absolute RUNPATHs (libraries aren't relocated, only programs).
 		"LD_LIBRARY_PATH": strings.Join([]string{c.rp("lib"), c.rp("usr/lib"), c.rp("usr/lib/pulseaudio"), c.rp("usr/lib/libproxy")}, ":"),
@@ -272,7 +273,6 @@ func RetroArchConfig(c Config) string {
 		{"global_core_options", "true"},
 		{"core_options_path", c.coreOptionsPath()},
 		{"game_specific_options", "false"},
-		{"log_to_file", "false"},
 		{"history_list_enable", "false"},
 		{"content_runtime_log", "false"},
 		{"content_runtime_log_aggregate", "false"},

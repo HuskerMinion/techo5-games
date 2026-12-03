@@ -30,6 +30,7 @@ func TestEnvGolden(t *testing.T) {
 		"MESA_GL_VERSION_OVERRIDE=3.3",
 		"MESA_SHADER_CACHE_DIR=/tmp/techo5-games-cache-0/mesa",
 		"PATH=/d/runtime/usr/bin:/d/runtime/bin:/d/runtime/usr/sbin:/d/runtime/sbin",
+		"QT_PLUGIN_PATH=/d/runtime/usr/lib/qt6/plugins",
 		"QT_QPA_PLATFORM=offscreen",
 		"SDL_GAMECONTROLLERCONFIG=" + ds4Generic,
 		"SDL_JOYSTICK_DISABLE_UDEV=1",
@@ -382,5 +383,24 @@ func TestLastLines(t *testing.T) {
 	}
 	if got := lastLines("", 3); got != "" {
 		t.Errorf("no path: %q", got)
+	}
+}
+
+// Each key is written once: RetroArch keeps the first of two, so a later line would not count.
+func TestRetroArchConfigNoDuplicates(t *testing.T) {
+	fb := drmCfg()
+	fb.Display = display.Info{Kind: display.FBDev, Width: 480, Height: 960, Rotation: 90, Device: "/dev/fb0"}
+	for _, c := range []Config{drmCfg(), fb} {
+		seen := map[string]bool{}
+		for _, line := range strings.Split(RetroArchConfig(c), "\n") {
+			k, _, ok := strings.Cut(line, " = ")
+			if !ok {
+				continue
+			}
+			if seen[k] {
+				t.Errorf("%s written twice", k)
+			}
+			seen[k] = true
+		}
 	}
 }
