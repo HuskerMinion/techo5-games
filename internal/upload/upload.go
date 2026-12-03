@@ -84,6 +84,7 @@ type Server struct {
 	Without []string
 	// Library is the owner's network library, nil without one (library.go).
 	Library Library
+	libMu   sync.Mutex // the library record's reads and writes (library.go)
 
 	mu       sync.Mutex
 	code     string
@@ -442,6 +443,10 @@ func (s *Server) save(r io.Reader, clientName string) (string, error) {
 	dir := filepath.Join(s.Dir, sys.Dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
+	}
+	if fi, err := os.Lstat(filepath.Join(dir, name)); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		// The upload takes the place of a game put on the device from the library.
+		s.removeLibraryGame(context.Background(), sys.Dir, name)
 	}
 	if err := os.Rename(src, filepath.Join(dir, name)); err != nil {
 		return "", err

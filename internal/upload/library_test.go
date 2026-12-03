@@ -19,6 +19,7 @@ type fakeLibrary struct {
 	root, cache string
 	state       string
 	forgot      []string
+	onKeep      func() // called before a keep copies, if set
 }
 
 func (f *fakeLibrary) Status(context.Context) (string, string) { return f.state, "NAS" }
@@ -39,6 +40,9 @@ func (f *fakeLibrary) List(_ context.Context, p, _ string) ([]LibraryEntry, stri
 func (f *fakeLibrary) Keep(_ context.Context, p string) (string, error) {
 	if f.state != "ok" {
 		return "", errors.New("unreachable")
+	}
+	if f.onKeep != nil {
+		f.onKeep()
 	}
 	b, err := os.ReadFile(filepath.Join(f.root, p))
 	if err != nil {
@@ -162,5 +166,78 @@ func TestLibraryCard(t *testing.T) {
 	f.s.Library = nil
 	if page := get(t, f, c, "/"); strings.Contains(page, "Your library") {
 		t.Error("a library card without a library")
+	}
+}
+
+// A zip from the library with a big game inside is put on the device unpacked, as an upload is, and
+// the cache may drop the zip; an upload with the name of a library game takes its place and its record.
+func TestLibraryBigZipAndUploadOver(t *testing.T) {
+	old := unpackOver
+	unpackOver = 3 // zipWith's game is 4 bytes
+	t.Cleanup(func() { unpackOver = old })
+	f, lib, c := newLibraryFixture(t)
+	os.WriteFile(filepath.Join(lib.root, "Big.zip"), zipWith(t, "Big.gba"), 0o644)
+	if w := f.do(postForm("/library/keep", url.Values{"path": {"Big.zip"}}, c)); !strings.HasPrefix(msgOf(w), "Put Big.gba") {
+		t.Fatalf("big zip: %q", msgOf(w))
+	}
+	if fi, err := os.Lstat(filepath.Join(f.s.Dir, "gba", "Big.gba")); err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("not unpacked: %v", err)
+	}
+	if !slices.Contains(lib.forgot, "Big.zip") || len(f.s.libraryGames()) != 0 {
+		t.Errorf("forgot %v, record %+v", lib.forgot, f.s.libraryGames())
+	}
+	f.do(postForm("/library/keep", url.Values{"path": {"gba/Space.gba"}}, c))
+	if w := f.do(uploadReq(t, c, map[string][]byte{"Space.gba": []byte("my own")})); !strings.HasPrefix(msgOf(w), "Added") {
+		t.Fatalf("upload: %q", msgOf(w))
+	}
+	if len(f.s.libraryGames()) != 0 {
+		t.Errorf("stale record %+v", f.s.libraryGames())
+	}
+	if b, _ := os.ReadFile(filepath.Join(f.s.Dir, "gba", "Space.gba")); string(b) != "my own" {
+		t.Errorf("upload not in place: %q", b)
+	}
+}
+
+// A game removed while the restore keeps it again stays removed: the restore neither re-links it
+// nor writes back an old record.
+func TestLibraryRemoveDuringRestore(t *testing.T) {
+	f, lib, c := newLibraryFixture(t)
+	f.do(postForm("/library/keep", url.Values{"path": {"gba/Space.gba"}}, c))
+	os.Remove(filepath.Join(lib.cache, "gba", "Space.gba")) // the cache made room
+	lib.onKeep = func() {
+		lib.onKeep = nil
+		f.do(postForm("/delete", url.Values{"system": {"gba"}, "name": {"Space.gba"}}, c))
+	}
+	f.s.RestoreLibrary(context.Background())
+	if _, err := os.Lstat(filepath.Join(f.s.Dir, "gba", "Space.gba")); err == nil {
+		t.Error("the removed game came back")
+	}
+	if g := f.s.libraryGames(); len(g) != 0 {
+		t.Errorf("record %+v", g)
+	}
+}
+
+// A game the library gave but that could not be put on the device is forgotten again, so no copy
+// stays in the cache with nothing to remove it; dot files (macOS's ._ files) are neither listed nor
+// taken; an empty folder still has its way up.
+func TestLibraryForgetsWhatItCannotPlace(t *testing.T) {
+	f, lib, c := newLibraryFixture(t)
+	os.WriteFile(filepath.Join(lib.root, "Broken.zip"), []byte("not a zip"), 0o644)
+	os.WriteFile(filepath.Join(lib.root, "._Space.gba"), []byte("x"), 0o644)
+	os.MkdirAll(filepath.Join(lib.root, "empty"), 0o755)
+	if w := f.do(postForm("/library/keep", url.Values{"path": {"Broken.zip"}}, c)); strings.HasPrefix(msgOf(w), "Put") {
+		t.Fatalf("broken zip: %q", msgOf(w))
+	}
+	if !slices.Contains(lib.forgot, "Broken.zip") {
+		t.Errorf("not forgotten: %v", lib.forgot)
+	}
+	if w := f.do(postForm("/library/keep", url.Values{"path": {"._Space.gba"}}, c)); strings.HasPrefix(msgOf(w), "Put") {
+		t.Errorf("dot file taken: %q", msgOf(w))
+	}
+	if page := get(t, f, c, "/library"); strings.Contains(page, "._Space") {
+		t.Error("dot file listed")
+	}
+	if page := get(t, f, c, "/library?path=empty"); !strings.Contains(page, "Up one folder") {
+		t.Error("no way up from an empty folder")
 	}
 }

@@ -105,14 +105,15 @@ type App struct {
 	inputs []string       // the lent input devices' paths (inputs.go)
 	vin    io.WriteCloser // vinput's input, while it runs
 
-	controlsOff  bool   // the player turned the on-screen controls off (controls.go)
-	padLent      bool   // a game pad is lent: the controls hide
-	overlay      int    // the overlay RetroArch shows
-	overlayKnown bool   // and it has settled since RetroArch started
-	overlayFirst int    // the overlay the config puts first: RetroArch shows it after a load
-	content      string // the game RetroArch said is running ("" for none)
-	statusSeen   bool   // and it has said since it started
-	reloads      int    // games loaded or closed: overlay reloads
+	controlsOff    bool       // the player turned the on-screen controls off (controls.go)
+	padLent        bool       // a game pad is lent: the controls hide
+	overlay        int        // the overlay RetroArch shows
+	overlayKnown   bool       // and it has settled since RetroArch started
+	overlayFirst   int        // the overlay the config puts first: RetroArch shows it after a load
+	overlayWriteMu sync.Mutex // one overlay config write at a time (syncControls)
+	content        string     // the game RetroArch said is running ("" for none)
+	statusSeen     bool       // and it has said since it started
+	reloads        int        // games loaded or closed: overlay reloads
 }
 
 // ErrNotShowing is returned for what needs RetroArch on the screen.
@@ -160,6 +161,11 @@ func (a *App) size(l Lease) (int, int) {
 }
 
 func (a *App) run(ctx context.Context, lease Lease, ended chan struct{}) {
+	// Each run writes the overlay config with the pad first (session.Build); a restart after a crash
+	// within it does not, so the config keeps what syncControls last wrote (setStdin).
+	a.mu.Lock()
+	a.overlayFirst = overlayPad
+	a.mu.Unlock()
 	err := a.Run(ctx, lease, Hooks{Stdin: a.setStdin, Line: a.line})
 	if err != nil && ctx.Err() == nil {
 		slog.Error("games: ended", "err", err)
@@ -190,8 +196,9 @@ func (a *App) setStdin(w io.WriteCloser) {
 	a.fingers, a.held = map[int][]pad.Button{}, map[pad.Button]int{}
 	a.closePointerLocked() // a new RetroArch starts on the full pad
 	a.startInputsLocked()  // cage is up: RetroArch runs in it
-	// Each start writes the config with the pad first (session.Build).
-	a.overlay, a.overlayKnown, a.overlayFirst = overlayPad, false, overlayPad
+	// RetroArch shows the config's first overlay: the pad on a run's first start (run), what was last
+	// written after a crash restart.
+	a.overlay, a.overlayKnown = a.overlayFirst, false
 	a.content, a.statusSeen = "", false
 	a.reloads++ // a settle from before this start never marks it settled
 	a.mu.Unlock()

@@ -1,9 +1,11 @@
 package upload
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -127,6 +129,9 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 			if dir != "" {
 				p = dir + "/" + e.Name
 			}
+			if strings.HasPrefix(e.Name, ".") {
+				continue
+			}
 			_, known := s.systemFor(e.Name)
 			playable := !e.Dir && (known || strings.EqualFold(filepath.Ext(e.Name), ".zip"))
 			if !e.Dir && !playable {
@@ -177,6 +182,9 @@ func (s *Server) putOnDevice(ctx context.Context, p string) (string, error) {
 			return "", errors.New(name + " is on the device already.")
 		}
 	}
+	if strings.HasPrefix(name, ".") {
+		return "", errors.New(name + " is not a game file this device plays.") // macOS's ._ files, say
+	}
 	sys, known := s.systemFor(name)
 	isZip := strings.EqualFold(filepath.Ext(name), ".zip")
 	if !known && !isZip {
@@ -189,16 +197,41 @@ func (s *Server) putOnDevice(ctx context.Context, p string) (string, error) {
 	if err != nil {
 		return "", errors.New("The library could not give " + name + ": " + err.Error())
 	}
+	n, err := s.placeKept(ctx, p, name, kept, sys, isZip)
+	if err != nil && !errors.Is(err, errOnDevice) {
+		// Not put on the device: nothing would ever let the cache drop the copy.
+		if ferr := s.Library.Forget(ctx, p); ferr != nil {
+			slog.Info("games: the library cache kept a game not put on the device", "err", ferr)
+		}
+	}
+	return n, err
+}
+
+// errOnDevice is a game put on the device meanwhile (its kept copy stays: it is in use).
+var errOnDevice = errors.New("on the device already")
+
+// placeKept links the kept copy of p into its system's folder, or puts a big zipped game on the
+// device unpacked.
+func (s *Server) placeKept(ctx context.Context, p, name, kept string, sys System, isZip bool) (string, error) {
 	if isZip {
 		f, err := os.Open(kept)
 		if err != nil {
 			return "", err
 		}
-		zs, _, err := s.zipSystem(f)
-		f.Close()
+		zs, zf, err := s.zipSystem(f)
 		if err != nil {
+			f.Close()
 			return "", errors.New(name + ": " + err.Error())
 		}
+		if zf.UncompressedSize64 > unpackOver {
+			// As with an upload: RetroArch would unpack a big game into the memory-only scratch
+			// folder at each play, so it is kept unpacked on the device instead (and the cache may
+			// drop the zip).
+			n, err := s.unpackLibraryGame(ctx, zs, zf, p)
+			f.Close()
+			return n, err
+		}
+		f.Close()
 		sys = zs
 	}
 	dir := filepath.Join(s.Dir, sys.Dir)
@@ -213,10 +246,16 @@ func (s *Server) putOnDevice(ctx context.Context, p string) (string, error) {
 			return "", errors.New("A game named " + name + " is on the device already.")
 		}
 	}
+	s.libMu.Lock()
+	defer s.libMu.Unlock()
+	games := s.libraryGames()
+	if slices.ContainsFunc(games, func(g libraryGame) bool { return g.Path == p }) {
+		return "", fmt.Errorf("%s is %w.", name, errOnDevice) // put there meanwhile
+	}
 	if err := os.Symlink(kept, filepath.Join(dir, link)); err != nil {
 		return "", err
 	}
-	games := append(s.libraryGames(), libraryGame{System: sys.Dir, Name: link, Path: p})
+	games = append(games, libraryGame{System: sys.Dir, Name: link, Path: p})
 	if err := s.saveLibraryGames(games); err != nil {
 		os.Remove(filepath.Join(dir, link))
 		return "", err
@@ -231,9 +270,11 @@ func (s *Server) putOnDevice(ctx context.Context, p string) (string, error) {
 // removeLibraryGame takes a library game off the device: its link goes and the cache may drop it.
 // It says false when the game is not one from the library.
 func (s *Server) removeLibraryGame(ctx context.Context, sysDir, name string) bool {
+	s.libMu.Lock()
 	games := s.libraryGames()
 	i := slices.IndexFunc(games, func(g libraryGame) bool { return g.System == sysDir && g.Name == name })
 	if i < 0 {
+		s.libMu.Unlock()
 		return false
 	}
 	g := games[i]
@@ -241,6 +282,7 @@ func (s *Server) removeLibraryGame(ctx context.Context, sysDir, name string) boo
 	if err := s.saveLibraryGames(slices.Delete(games, i, i+1)); err != nil {
 		slog.Warn("games: library record not saved", "err", err)
 	}
+	s.libMu.Unlock()
 	if s.Library != nil {
 		if err := s.Library.Forget(ctx, g.Path); err != nil {
 			slog.Info("games: the library cache kept a removed game", "err", err)
@@ -258,9 +300,7 @@ func (s *Server) RestoreLibrary(ctx context.Context) {
 	if state, _ := s.Library.Status(ctx); state != "ok" {
 		return
 	}
-	games := s.libraryGames()
-	changed := false
-	for i, g := range games {
+	for _, g := range s.libraryGames() {
 		link := filepath.Join(s.Dir, g.System, g.Name)
 		if _, err := os.Stat(link); err == nil {
 			continue // the link leads to its kept copy
@@ -270,20 +310,49 @@ func (s *Server) RestoreLibrary(ctx context.Context) {
 			slog.Info("games: a library game could not be kept again", "err", err)
 			continue
 		}
-		if old, err := os.Readlink(link); err == nil && old == kept {
-			continue
+		// The record is not rewritten: only the link changes, and only for a game still on the
+		// device (it may have been removed while it was kept again).
+		s.libMu.Lock()
+		if slices.Contains(s.libraryGames(), g) {
+			if old, err := os.Readlink(link); err != nil || old != kept {
+				os.Remove(link)
+				if err := os.Symlink(kept, link); err != nil {
+					slog.Warn("games: library link not made", "err", err)
+				}
+			}
 		}
-		os.Remove(link)
-		if err := os.Symlink(kept, link); err != nil {
-			slog.Warn("games: library link not made", "err", err)
-			continue
-		}
-		games[i] = g
-		changed = true
+		s.libMu.Unlock()
 	}
-	if changed {
-		if err := s.saveLibraryGames(games); err != nil {
-			slog.Warn("games: library record not saved", "err", err)
-		}
+}
+
+// unpackLibraryGame puts the big game zf, inside the library's zip p, on the device unpacked, like an
+// uploaded one (save), and lets the cache drop the zip.
+func (s *Server) unpackLibraryGame(ctx context.Context, sys System, zf *zip.File, p string) (string, error) {
+	un, err := s.unpack(zf)
+	if err != nil {
+		return "", errors.New(path.Base(p) + ": " + err.Error())
 	}
+	defer os.Remove(un) // gone once renamed
+	name, err := cleanName(zf.Name)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(s.Dir, sys.Dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+		return "", errors.New("A game named " + name + " is on the device already.")
+	}
+	if err := os.Rename(un, filepath.Join(dir, name)); err != nil {
+		return "", err
+	}
+	if err := s.Library.Forget(ctx, p); err != nil {
+		slog.Info("games: the library cache kept an unpacked zip", "err", err)
+	}
+	slog.Info("games: put a library game on the device, unpacked", "system", sys.Dir)
+	if s.OnChange != nil {
+		s.OnChange()
+	}
+	return name, nil
 }

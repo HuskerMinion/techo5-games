@@ -211,9 +211,16 @@ func (a *App) syncControls() {
 	}
 	a.mu.Unlock()
 	if rewrite {
-		if err := a.Overlays(first); err != nil {
+		// One write at a time, each of the latest choice, so two quick changes never land out of
+		// order (or on the same temporary file).
+		a.overlayWriteMu.Lock()
+		a.mu.Lock()
+		latest := a.overlayFirst
+		a.mu.Unlock()
+		if err := a.Overlays(latest); err != nil {
 			slog.Warn("games: overlay config not written", "err", err)
 		}
+		a.overlayWriteMu.Unlock()
 	}
 	if len(changes) > 0 {
 		a.send(changes)

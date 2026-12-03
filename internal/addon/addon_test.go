@@ -601,3 +601,38 @@ func TestSelectWhilePaused(t *testing.T) {
 		t.Fatal("the keyboard came up while paused")
 	}
 }
+
+// A RetroArch restart after a crash reads the overlay config as last written (the empty one first
+// while the controls are hidden): it is not switched again, where counting from the pad landed on the
+// keyboard pad.
+func TestControlsHiddenAcrossCrashRestart(t *testing.T) {
+	isGamepad = func(path string) bool { return path == "/dev/input/event5" }
+	t.Cleanup(func() { isGamepad = func(string) bool { return false } })
+	h := newHarness(t)
+	h.svc.App.Overlays = func(int) error { return nil }
+	h.panel.inputs = []addonapi.PanelInput{{Path: "/dev/input/event5", Name: "Pad", Kind: "gamepad"}}
+	h.svc.Command(tctx(t), CmdOpen, nil)
+	h.waitStart(t)
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end) && len(h.got()) < 2; time.Sleep(time.Millisecond) {
+	}
+	if got := h.got(); !slices.Equal(got, []string{cmdOverlayNext, cmdOverlayNext}) {
+		t.Fatalf("got %v", got)
+	}
+	r, w := io.Pipe()
+	go func() {
+		sc := bufio.NewScanner(r)
+		for sc.Scan() {
+			h.mu.Lock()
+			h.lines = append(h.lines, sc.Text())
+			h.mu.Unlock()
+		}
+	}()
+	h.svc.App.setStdin(w) // RetroArch started again after a crash
+	h.svc.App.line("GET_STATUS CONTENTLESS")
+	time.Sleep(3 * overlaySettle)
+	for _, l := range h.got()[2:] {
+		if l == cmdOverlayNext {
+			t.Fatalf("switched after the restart: %v", h.got())
+		}
+	}
+}

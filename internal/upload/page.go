@@ -90,8 +90,8 @@ var libraryTmpl = template.Must(template.New("library").Funcs(funcs).Parse(head 
 {{if .Msg}}<div class="card msg">{{.Msg}}</div>{{end}}
 {{if eq .State "ok"}}
 <p class="muted"><a href="/library">Top</a>{{range .Crumbs}} / {{.}}{{end}}</p>
+{{if .Path}}<p><a href="/library?path={{.Up}}">Up one folder</a></p>{{end}}
 <div class="card">{{if .Entries}}<ul>
-{{if .Path}}<li><span><a href="/library?path={{.Up}}">Up one folder</a></span></li>{{end}}
 {{range .Entries}}<li>{{if .Dir}}<span><a href="/library?path={{.Path}}">{{.Name}}/</a></span>
 {{else}}<span>{{.Name}} <span class="muted">· {{mb .Size}}</span></span>
 {{if .OnDevice}}<span class="muted">On the device</span>{{else}}<form class="inline" method="post" action="/library/keep"><input type="hidden" name="path" value="{{.Path}}"><button class="link">Put on device</button></form>{{end}}{{end}}</li>
