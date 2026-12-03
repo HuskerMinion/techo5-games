@@ -163,11 +163,10 @@ func (c Config) cfgPath() string      { return filepath.Join(c.Data, "retroarch.
 func (c Config) overlayCfg() string  { return filepath.Join(c.Data, "overlay.cfg") }
 func (c Config) overlayPNG() string  { return filepath.Join(c.Data, pad.OverlayName) }
 func (c Config) keyboardPNG() string { return filepath.Join(c.Data, pad.KeyboardOverlayName) }
-func (c Config) blankPNG() string    { return filepath.Join(c.Data, pad.BlankOverlayName) }
 
 // OverlayConfig is the overlay config with overlay first coming first (pad.OverlayCfg).
 func (c Config) OverlayConfig(first int) string {
-	return pad.OverlayCfg(c.overlayPNG(), c.keyboardPNG(), c.blankPNG(), first)
+	return pad.OverlayCfg(c.overlayPNG(), c.keyboardPNG(), first)
 }
 
 // WriteOverlays rewrites the overlay config so overlay first comes first, for RetroArch's next load of
@@ -305,6 +304,12 @@ func RetroArchConfig(c Config) string {
 	for _, k := range letterHotkeys {
 		kv = append(kv, struct{ k, v string }{k, "nul"})
 	}
+	if c.Display.Kind != display.DRM {
+		// A framebuffer has no GPU driver here: Mesa draws in software. Drawn on its own thread the
+		// emulation no longer waits on each frame (with both, a Show 5 2nd gen went from 38 to 60 fps in GBA
+		// racing), and without smoothing each pixel costs less (and pixel art stays sharp).
+		kv = append(kv, struct{ k, v string }{"video_threaded", "true"}, struct{ k, v string }{"video_smooth", "false"})
+	}
 	var b strings.Builder
 	b.WriteString("# Written by techo5-games at each start; changes here are lost.\n")
 	for _, e := range kv {
@@ -422,11 +427,8 @@ func Build(c Config) (Plan, error) {
 		return Plan{}, fmt.Errorf("session: overlay: %w", err)
 	}
 	p.Files[c.keyboardPNG()] = string(kimg)
-	blank, err := pad.BlankPNG()
-	if err != nil {
-		return Plan{}, fmt.Errorf("session: overlay: %w", err)
-	}
-	p.Files[c.blankPNG()] = string(blank)
+	// 0.1.0 drew the hidden controls with a transparent picture.
+	p.Remove = append(p.Remove, filepath.Join(c.Data, "overlay-blank.png"))
 	p.Files[c.overlayCfg()] = c.OverlayConfig(0)
 	p.Files[c.coreOptionsPath()] = CoreOptions(readCoreOptions(c.coreOptionsPath()))
 	for _, core := range c64Cores {

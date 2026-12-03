@@ -16,31 +16,25 @@ const OverlayName = "overlay.png"
 // KeyboardOverlayName is the keyboard pad's picture (KeyboardLayout).
 const KeyboardOverlayName = "overlay-keyboard.png"
 
-// BlankOverlayName is the empty picture shown while the on-screen controls are hidden.
-const BlankOverlayName = "overlay-blank.png"
-
 // OverlayCfg is RetroArch's overlay config for the picture: display only (no descs), full screen.
 // pngPath is the picture's path; RetroArch reads a relative one from the config's folder.
-// The second overlay is the keyboard pad and the third an empty picture (the controls hidden):
-// RetroArch's OVERLAY_NEXT steps round them. first turns the ring so that overlay comes first: RetroArch
-// shows the first one each time it loads them (at its start and for every game), so the overlay that
-// should show is up without a switch, however long a slow board takes to load it.
-func OverlayCfg(pngPath, keyboardPNG, blankPNG string, first int) string {
-	pics := []string{pngPath, keyboardPNG, blankPNG}
+// The second overlay is the keyboard pad and the third has no picture (the controls hidden): even a
+// fully transparent one is blended over every frame, which on a board drawing in software costs as
+// much as the pad. RetroArch's OVERLAY_NEXT steps round the three. first turns the ring so that
+// overlay comes first: RetroArch shows the first one each time it loads them (at its start and for
+// every game), so the overlay that should show is up without a switch, however long a slow board
+// takes to load it.
+func OverlayCfg(pngPath, keyboardPNG string, first int) string {
+	pics := []string{pngPath, keyboardPNG, ""}
 	var b strings.Builder
 	b.WriteString("overlays = 3\n")
 	for i := range pics {
-		fmt.Fprintf(&b, "overlay%d_overlay = \"%s\"\noverlay%d_full_screen = true\noverlay%d_descs = 0\n",
-			i, pics[((first%3+3)%3+i)%3], i, i)
+		if pic := pics[((first%3+3)%3+i)%3]; pic != "" {
+			fmt.Fprintf(&b, "overlay%d_overlay = \"%s\"\n", i, pic)
+		}
+		fmt.Fprintf(&b, "overlay%d_full_screen = true\noverlay%d_descs = 0\n", i, i)
 	}
 	return b.String()
-}
-
-// BlankPNG is a fully transparent picture, for the hidden controls.
-func BlankPNG() ([]byte, error) {
-	var b bytes.Buffer
-	err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, 8, 8)))
-	return b.Bytes(), err
 }
 
 var (

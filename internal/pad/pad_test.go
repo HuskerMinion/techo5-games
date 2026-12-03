@@ -111,8 +111,11 @@ func TestPNG(t *testing.T) {
 }
 
 func TestOverlayCfg(t *testing.T) {
-	c := OverlayCfg("/d/overlay.png", "/d/kbd.png", "/d/blank.png", 0)
-	for _, w := range []string{"overlays = 3", `overlay2_overlay = "/d/blank.png"`, `overlay0_overlay = "/d/overlay.png"`, "overlay0_full_screen = true", "overlay0_descs = 0",
+	c := OverlayCfg("/d/overlay.png", "/d/kbd.png", 0)
+	if strings.Contains(c, "overlay2_overlay") {
+		t.Errorf("the hidden overlay has a picture: %q", c)
+	}
+	for _, w := range []string{"overlays = 3", "overlay2_full_screen = true", `overlay0_overlay = "/d/overlay.png"`, "overlay0_full_screen = true", "overlay0_descs = 0",
 		`overlay1_overlay = "/d/kbd.png"`, "overlay1_full_screen = true", "overlay1_descs = 0"} {
 		if !strings.Contains(c, w) {
 			t.Errorf("missing %q in %q", w, c)
@@ -123,8 +126,11 @@ func TestOverlayCfg(t *testing.T) {
 // first turns the ring: the empty overlay first, then the pad and the keyboard pad, so OVERLAY_NEXT
 // still steps round them in the same order.
 func TestOverlayCfgFirst(t *testing.T) {
-	c := OverlayCfg("/d/overlay.png", "/d/kbd.png", "/d/blank.png", 2)
-	for _, w := range []string{`overlay0_overlay = "/d/blank.png"`, `overlay1_overlay = "/d/overlay.png"`, `overlay2_overlay = "/d/kbd.png"`} {
+	c := OverlayCfg("/d/overlay.png", "/d/kbd.png", 2)
+	if strings.Contains(c, "overlay0_overlay") {
+		t.Errorf("the hidden overlay has a picture: %q", c)
+	}
+	for _, w := range []string{`overlay1_overlay = "/d/overlay.png"`, `overlay2_overlay = "/d/kbd.png"`} {
 		if !strings.Contains(c, w) {
 			t.Errorf("missing %q in %q", w, c)
 		}
