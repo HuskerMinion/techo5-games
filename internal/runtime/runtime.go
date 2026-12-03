@@ -17,7 +17,7 @@ import (
 
 // Version names what an install holds. Change it when the package list or the way it is built changes:
 // an older marker makes the next start install again.
-const Version = "games-alpine-3.24-2"
+const Version = "games-alpine-3.24-3" // -3: keeps Qt's offscreen platform plugin
 
 // MinFree is the free space an install needs.
 const MinFree = 1200 << 20

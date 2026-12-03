@@ -1,6 +1,9 @@
 package session
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -27,6 +30,7 @@ func TestEnvGolden(t *testing.T) {
 		"MESA_GL_VERSION_OVERRIDE=3.3",
 		"MESA_SHADER_CACHE_DIR=/tmp/techo5-games-cache-0/mesa",
 		"PATH=/d/runtime/usr/bin:/d/runtime/bin:/d/runtime/usr/sbin:/d/runtime/sbin",
+		"QT_QPA_PLATFORM=offscreen",
 		"SDL_GAMECONTROLLERCONFIG=" + ds4Generic,
 		"SDL_JOYSTICK_DISABLE_UDEV=1",
 		"WLR_LIBINPUT_NO_DEVICES=1",
@@ -357,5 +361,26 @@ func TestCoreOptionsUpdate(t *testing.T) {
 	}
 	if fresh := CoreOptions("", true, false); !strings.Contains(fresh, `vice_drive_true_emulation = "disabled"`) {
 		t.Errorf("fresh slow: %q", fresh)
+	}
+}
+
+// After a crash the last lines of RetroArch's log are what is said; a missing file says nothing.
+func TestLastLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "retroarch.log")
+	var b strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&b, "line %d\n", i)
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastLines(path, 3); got != "line 97\nline 98\nline 99" {
+		t.Errorf("got %q", got)
+	}
+	if got := lastLines(filepath.Join(t.TempDir(), "none"), 3); got != "" {
+		t.Errorf("missing file: %q", got)
+	}
+	if got := lastLines("", 3); got != "" {
+		t.Errorf("no path: %q", got)
 	}
 }

@@ -155,6 +155,9 @@ func (s *Supervisor) Run(ctx context.Context, p Plan) error {
 		}
 		crashes++
 		s.Log.Error("session: exited", "proc", p.Main.Name, "err", pr.err, "crashes", crashes)
+		if tail := lastLines(p.MainLog, crashLines); tail != "" {
+			s.Log.Error("session: its last log lines", "proc", p.Main.Name, "log", tail)
+		}
 		if crashes > s.MaxRestarts {
 			return fmt.Errorf("session: %s crashed %d times, giving up", p.Main.Name, crashes)
 		}
@@ -332,4 +335,29 @@ func (l *lineWriter) Write(b []byte) (int, error) {
 		l.buf = l.buf[:0]
 	}
 	return len(b), nil
+}
+
+// crashLines is how many of a crashed Main's last log lines go into the add-on's log.
+const crashLines = 40
+
+// lastLines is the last n lines of the file at path ("" if there is none). Only its last 64 KB is read.
+func lastLines(path string, n int) string {
+	if path == "" {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	const most = 64 << 10
+	if fi, err := f.Stat(); err == nil && fi.Size() > most {
+		f.Seek(fi.Size()-most, io.SeekStart)
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, most))
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
 }

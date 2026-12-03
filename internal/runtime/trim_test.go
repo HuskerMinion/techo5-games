@@ -22,6 +22,8 @@ func trimRoot(t *testing.T, links map[string][]string) string {
 		"usr/lib/libnss3.so", "usr/lib/libsoftokn3.so.133", "usr/lib/libgtk-4.so.1.22", "usr/lib/libflite.so.2.2",
 		"usr/lib/libavcodec.so.62.1", "usr/lib/libx265.so.215", "usr/lib/libwlroots-0.20.so",
 		"usr/lib/gstreamer-1.0/libgstnvcodec.so", "lib/ld-musl-aarch64.so.1", "lib/libunused.so.1",
+		"usr/lib/qt6/plugins/platforms/libqoffscreen.so", "usr/lib/qt6/plugins/platforms/libqvnc.so",
+		"usr/lib/libQt6Gui.so.6", "usr/lib/libQt6Network.so.6",
 	} {
 		elfFile(rel)
 	}
@@ -52,11 +54,13 @@ func trimRoot(t *testing.T, links map[string][]string) string {
 // goes, with the links to it; lib/ is never touched.
 func TestTrimKeepsWhatIsUsed(t *testing.T) {
 	root := trimRoot(t, map[string][]string{
-		"usr/bin/retroarch":          {"libavcodec.so.62", "libnss3.so"},
-		"usr/lib/libavcodec.so.62.1": {"libx265.so.215"},
-		"usr/bin/cage":               {"libwlroots-0.20.so"},
-		"usr/bin/gtk4-launch":        {"libgtk-4.so.1"},
-		"usr/lib/libgtk-4.so.1.22":   {"libflite.so.2"},
+		"usr/bin/retroarch":                              {"libavcodec.so.62", "libnss3.so"},
+		"usr/lib/libavcodec.so.62.1":                     {"libx265.so.215"},
+		"usr/bin/cage":                                   {"libwlroots-0.20.so"},
+		"usr/bin/gtk4-launch":                            {"libgtk-4.so.1"},
+		"usr/lib/libgtk-4.so.1.22":                       {"libflite.so.2"},
+		"usr/lib/qt6/plugins/platforms/libqoffscreen.so": {"libQt6Gui.so.6"},
+		"usr/lib/qt6/plugins/platforms/libqvnc.so":       {"libQt6Network.so.6"},
 	})
 	freed, err := Trim(root)
 	if err != nil {
@@ -67,6 +71,7 @@ func TestTrimKeepsWhatIsUsed(t *testing.T) {
 		"usr/bin/retroarch", "usr/lib/libavcodec.so.62.1", "usr/lib/libavcodec.so.62", "usr/lib/libx265.so.215",
 		"usr/lib/libnss3.so", "usr/lib/libsoftokn3.so.133", // opened by name: kept though nothing links it
 		"usr/bin/cage", "usr/lib/libwlroots-0.20.so", "usr/bin/patchelf",
+		"usr/lib/qt6/plugins/platforms/libqoffscreen.so", "usr/lib/libQt6Gui.so.6", // loaded by path, and what it links
 		"lib/ld-musl-aarch64.so.1", "lib/libunused.so.1",
 		"usr/share/fonts/dejavu/DejaVuSans.ttf", "usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", "usr/share/fonts/dejavu/DejaVuSansMono.ttf",
 	} {
@@ -76,6 +81,7 @@ func TestTrimKeepsWhatIsUsed(t *testing.T) {
 	}
 	for _, rel := range []string{
 		"usr/bin/gtk4-launch", "usr/lib/libgtk-4.so.1.22", "usr/lib/libgtk-4.so.1", "usr/lib/libflite.so.2.2", "usr/lib/libflite.so.2",
+		"usr/lib/qt6/plugins/platforms/libqvnc.so", "usr/lib/libQt6Network.so.6",
 		"usr/lib/gstreamer-1.0", "usr/share/icu", "usr/share/fonts/dejavu/DejaVuSerif.ttf", "usr/share/fonts/dejavu/DejaVuSansCondensed.ttf",
 	} {
 		if exists(rel) {

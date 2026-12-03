@@ -73,6 +73,9 @@ type Plan struct {
 	Dirs       []string          // created 0700 before starting
 	Fresh      []string          // tmpfs folders emptied (or created 0700) before starting
 	Remove     []string          // removed before starting, if there
+	// MainLog is a file Main writes its log to; its last lines go into the add-on's log when Main
+	// crashes. Empty for none.
+	MainLog string
 }
 
 func (c Config) runDir() string     { return filepath.Join(c.Data, "run") }
@@ -112,6 +115,9 @@ func (c Config) Env() []string {
 		// runtime's, and RetroArch's X video driver stops when the input method won't open.
 		"XLOCALEDIR":      c.rp("usr/share/X11/locale"),
 		"FONTCONFIG_FILE": c.fontsConf(),
+		// RetroArch is built with Qt: should anything in it start Qt, the offscreen platform (the only
+		// one kept, Trim) gives it an unseen window, where no platform at all aborted RetroArch.
+		"QT_QPA_PLATFORM": "offscreen",
 		// A fallback for anything the relocation missed: usr/lib/pulseaudio and usr/lib/libproxy are
 		// libpulse's and libproxy's absolute RUNPATHs (libraries aren't relocated, only programs).
 		"LD_LIBRARY_PATH": strings.Join([]string{c.rp("lib"), c.rp("usr/lib"), c.rp("usr/lib/pulseaudio"), c.rp("usr/lib/libproxy")}, ":"),
@@ -279,6 +285,12 @@ func RetroArchConfig(c Config) string {
 		{"network_remote_base_port", "55400"},
 		{"network_cmd_enable", "false"},
 		{"stdin_cmd_enable", "true"},
+		// RetroArch's log, in memory (the cache is tmpfs): after a crash its last lines go into the
+		// add-on's log (Plan.MainLog).
+		{"log_to_file", "true"},
+		{"log_to_file_timestamp", "false"},
+		{"log_dir", cache},
+		{"log_verbosity", "true"},
 		// The on-screen pad: drawn by RetroArch, display only (touches are read by the add-on).
 		{"input_overlay_enable", "true"},
 		{"input_overlay", c.overlayCfg()},
@@ -410,8 +422,9 @@ func Build(c Config) (Plan, error) {
 	p := Plan{
 		Dirs: []string{c.runDir(), filepath.Join(c.Data, "home"), filepath.Join(c.Data, "system"), filepath.Join(c.Data, "saves"),
 			filepath.Join(c.Data, "states"), filepath.Join(c.Data, "games")},
-		Files: map[string]string{c.fontsConf(): FontsConf(c), c.cfgPath(): RetroArchConfig(c), filepath.Join(c.Data, "home", ".asoundrc"): ASoundRC(c)},
-		Fresh: []string{c.CacheDir()},
+		Files:   map[string]string{c.fontsConf(): FontsConf(c), c.cfgPath(): RetroArchConfig(c), filepath.Join(c.Data, "home", ".asoundrc"): ASoundRC(c)},
+		MainLog: filepath.Join(c.CacheDir(), "retroarch.log"), // RetroArchConfig: log_dir
+		Fresh:   []string{c.CacheDir()},
 	}
 	w, h := c.Display.Visible()
 	if w <= 0 || h <= 0 {

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -54,6 +55,10 @@ var keepDirs = []string{
 	"usr/lib/libretro/", "usr/lib/xorg/", "usr/lib/dri/", "usr/lib/gbm/", "usr/libexec/",
 	"usr/lib/gdk-pixbuf-2.0/", "usr/lib/gio/", "usr/lib/alsa-lib/", "lib/", "bin/", "sbin/",
 }
+
+// keepFiles are single plugins loaded by path: Qt's offscreen platform, the one Qt display RetroArch
+// (built with Qt) may open (session: QT_QPA_PLATFORM); with none, Qt aborts the process.
+var keepFiles = []string{"usr/lib/qt6/plugins/platforms/libqoffscreen.so"}
 
 // keepPrograms are the runtime's programs the launcher or the session runs.
 var keepPrograms = []string{"retroarch", "cage", "seatd", "wlr-randr", "xkbcomp", "patchelf"}
@@ -162,7 +167,7 @@ func (t *trimmer) roots() []string {
 	for _, rel := range t.elfs {
 		name := filepath.Base(rel)
 		switch {
-		case hasAnyPrefix(rel, keepDirs), hasAnyPrefix(name, keepLibs):
+		case hasAnyPrefix(rel, keepDirs), hasAnyPrefix(name, keepLibs), slices.Contains(keepFiles, rel):
 			out = append(out, rel)
 		case strings.HasPrefix(rel, "usr/bin/") || strings.HasPrefix(rel, "usr/sbin/"):
 			for _, p := range keepPrograms {
