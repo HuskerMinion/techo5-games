@@ -27,28 +27,64 @@ var coreOptionDefaults = map[string]string{
 
 func (c Config) coreOptionsPath() string { return filepath.Join(c.Data, "core-options.cfg") }
 
-// CoreOptions is the core options file: what is there already, then each default not set in it.
-// RetroArch rewrites the file when the player changes an option, so a choice they made stays.
-func CoreOptions(existing string) string {
-	have := map[string]bool{}
-	for _, line := range strings.Split(existing, "\n") {
-		if k, _, ok := strings.Cut(line, "="); ok {
-			have[strings.TrimSpace(k)] = true
+// slowDefaults are added to coreOptionDefaults on boards that draw in software (the older Shows).
+var slowDefaults = map[string]string{
+	// The C64 core with an exact 1541 is about as fast as real hardware there even in warp, so a disk
+	// took minutes to load; without it VICE reads the disk image's files at once. A game whose own fast
+	// loader or copy protection needs the exact drive can have it back in the core's options.
+	"vice_drive_true_emulation": "disabled",
+}
+
+// coreOptionUpdates are values 0.1.0 left in the file (RetroArch writes every option out), moved once
+// to the new default: key -> old value. coreOptionsUpdated marks the file as moved.
+var coreOptionUpdates = map[string]string{
+	"vice_autoloadwarp":         "disabled",
+	"vice_drive_true_emulation": "enabled",
+}
+
+const coreOptionsUpdated = "core-options-updated"
+
+// CoreOptions is the core options file: what is there already, then each default not set in it (slow:
+// with slowDefaults). RetroArch rewrites the file when the player changes an option, so a choice they
+// made stays. update moves the values coreOptionUpdates names to the default, once (Build).
+func CoreOptions(existing string, slow, update bool) string {
+	defaults := map[string]string{}
+	for k, v := range coreOptionDefaults {
+		defaults[k] = v
+	}
+	if slow {
+		for k, v := range slowDefaults {
+			defaults[k] = v
 		}
 	}
-	keys := make([]string, 0, len(coreOptionDefaults))
-	for k := range coreOptionDefaults {
+	have := map[string]bool{}
+	lines := strings.Split(existing, "\n")
+	for i, line := range lines {
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		have[k] = true
+		if old, ok := coreOptionUpdates[k]; ok && update && strings.Trim(strings.TrimSpace(v), `"`) == old {
+			if nv, ok := defaults[k]; ok && nv != old {
+				lines[i] = k + ` = "` + nv + `"`
+			}
+		}
+	}
+	keys := make([]string, 0, len(defaults))
+	for k := range defaults {
 		if !have[k] {
 			keys = append(keys, k)
 		}
 	}
 	sort.Strings(keys)
-	out := existing
+	out := strings.Join(lines, "\n")
 	if out != "" && !strings.HasSuffix(out, "\n") {
 		out += "\n"
 	}
 	for _, k := range keys {
-		out += k + ` = "` + coreOptionDefaults[k] + `"` + "\n"
+		out += k + ` = "` + defaults[k] + `"` + "\n"
 	}
 	return out
 }

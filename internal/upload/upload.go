@@ -44,15 +44,26 @@ var Systems = []System{
 	{"n64", "Nintendo 64", []string{".z64", ".n64", ".v64"}},
 }
 
-// systemFor is the system a file name's extension belongs to.
-func systemFor(name string) (System, bool) {
+// systemFor is the system a file name's extension belongs to, of those this device plays.
+func (s *Server) systemFor(name string) (System, bool) {
 	ext := strings.ToLower(filepath.Ext(name))
-	for _, s := range Systems {
-		if slices.Contains(s.Exts, ext) {
-			return s, true
+	for _, sys := range s.systems() {
+		if slices.Contains(sys.Exts, ext) {
+			return sys, true
 		}
 	}
 	return System{}, false
+}
+
+// systems are the Systems this device plays: all but Without.
+func (s *Server) systems() []System {
+	var out []System
+	for _, sys := range Systems {
+		if !slices.Contains(s.Without, sys.Dir) {
+			out = append(out, sys)
+		}
+	}
+	return out
 }
 
 const (
@@ -68,6 +79,8 @@ type Server struct {
 	Reserve uint64 // bytes left free on Dir's file system; an upload that would go below stops
 	// OnChange is told when the page opens or closes (the tile shows it).
 	OnChange func()
+	// Without are the systems (their Dir) this device does not play: their files are refused.
+	Without []string
 
 	mu       sync.Mutex
 	code     string
@@ -205,7 +218,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusOK, codePage(""))
 	default:
 		free, _ := s.freeSpace()
-		page(w, http.StatusOK, listPage(s.list(), free, s.Reserve, until.Sub(s.clock()), r.URL.Query().Get("msg")))
+		page(w, http.StatusOK, listPage(s.list(), s.systems(), free, s.Reserve, until.Sub(s.clock()), r.URL.Query().Get("msg")))
 	}
 }
 
@@ -345,8 +358,11 @@ func (s *Server) save(r io.Reader, clientName string) (string, error) {
 		return "", err
 	}
 	isZip := strings.EqualFold(filepath.Ext(name), ".zip")
-	sys, known := systemFor(name)
+	sys, known := s.systemFor(name)
 	if !known && !isZip {
+		if _, other := (&Server{}).systemFor(name); other {
+			return "", fmt.Errorf("%s is for a system this device is too slow for", name)
+		}
 		return "", fmt.Errorf("%s is not a game file this device plays", name)
 	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
@@ -368,7 +384,7 @@ func (s *Server) save(r io.Reader, clientName string) (string, error) {
 	}
 	src := tmp.Name()
 	if isZip {
-		zs, zf, err := zipSystem(tmp)
+		zs, zf, err := s.zipSystem(tmp)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", name, err)
 		}
@@ -445,7 +461,7 @@ func (s *Server) copyWithRoom(w io.Writer, r io.Reader) error {
 var unpackOver uint64 = 16 << 20
 
 // zipSystem is the system of the first game file inside a zip, and that file.
-func zipSystem(f *os.File) (System, *zip.File, error) {
+func (s *Server) zipSystem(f *os.File) (System, *zip.File, error) {
 	fi, err := f.Stat()
 	if err != nil {
 		return System{}, nil, err
@@ -455,7 +471,7 @@ func zipSystem(f *os.File) (System, *zip.File, error) {
 		return System{}, nil, errors.New("not a zip file that can be read")
 	}
 	for _, zf := range zr.File {
-		if sys, ok := systemFor(zf.Name); ok {
+		if sys, ok := s.systemFor(zf.Name); ok {
 			return sys, zf, nil
 		}
 	}

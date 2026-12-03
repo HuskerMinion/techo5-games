@@ -13,11 +13,11 @@ No games are included. Bring your own (homebrew games are a good start).
 
 | System | Files | Notes |
 |---|---|---|
-| Commodore 64 | `.d64` `.t64` `.prg` `.crt` `.tap` and more | VICE x64sc. Has its own on-screen keyboard (Select) |
+| Commodore 64 | `.d64` `.t64` `.prg` `.crt` `.tap` and more | VICE x64sc. Has its own on-screen keyboard (Select). Disks load in warp |
 | Nintendo (NES) | `.nes` `.fds` | FCEUmm |
 | Game Boy, Game Boy Color | `.gb` `.gbc` | Gambatte |
 | Game Boy Advance | `.gba` | mGBA |
-| Nintendo 64 | `.z64` `.n64` `.v64` | Mupen64Plus-Next. Needs the Show 8 2nd gen's GPU |
+| Nintendo 64 | `.z64` `.n64` `.v64` | Mupen64Plus-Next. Show 8 2nd gen only (needs its GPU) |
 
 A `.zip` with one game inside works too.
 
@@ -31,11 +31,18 @@ Tried so far:
 
 - **Echo Show 8 2nd gen**: Commodore 64 and Nintendo 64 games, by touch, with a controller and with a
   keyboard.
-- **Echo Show 5 2nd gen**: RetroArch's menu with a keyboard. Its graphics are drawn without a GPU, so
-  keep to the older systems there.
+- **Echo Show 5 2nd gen**: Commodore 64, NES, Game Boy Color and Game Boy Advance games, with a
+  controller and by touch. Its graphics are drawn without a GPU, so the add-on draws on its own thread
+  there, and Nintendo 64 games are not taken (too slow). Game Boy Advance runs at full speed; Commodore
+  64 games play at full speed with some frames skipped.
 
-Bluetooth game pads on the Show 5 and the Show 8 1st gen need that device's boot image from a TECHO5
-release that has the pad drivers in it; see TECHO5's docs/install.md, "Updating the boot image".
+On the older Shows (graphics without a GPU) the Commodore 64 core reads disks without the exact 1541
+drive, so a game loads in under half a minute instead of two. A game whose own fast loader or copy protection
+needs the exact drive: in RetroArch's menu, **Quick Menu > Core Options**, turn **True Drive
+Emulation** on.
+
+Bluetooth game pads in PlayStation (A) mode on the Show 5 and the Show 8 1st gen need TECHO5 v1.6.62 or
+later.
 
 ## Install
 

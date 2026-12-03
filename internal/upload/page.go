@@ -63,7 +63,7 @@ form.inline{display:inline;margin:0}
 <div class="card"><form method="post" action="/upload" enctype="multipart/form-data">
 <p><input type="file" name="file" multiple></p>
 <p><button>Upload</button></p>
-<p class="muted">Commodore 64, NES, Game Boy, Game Boy Advance and Nintendo 64 files, or a .zip with one inside. Up to 1 GB each. {{mb .Free}} free; uploads stop with {{mb .Reserve}} left. Open for {{.Left}} more.</p>
+<p class="muted">{{.Plays}} files, or a .zip with one inside. Up to 1 GB each. {{mb .Free}} free; uploads stop with {{mb .Reserve}} left. Open for {{.Left}} more.</p>
 </form></div>
 <h2>On the device</h2>
 <div class="card">{{if .Games}}<ul>
@@ -80,11 +80,12 @@ type view struct {
 	Free    uint64
 	Reserve uint64
 	Left    string
+	Plays   string // the systems this device plays, for the upload card
 }
 
 func closedPage() view         { return view{Kind: "closed"} }
 func codePage(msg string) view { return view{Kind: "code", Msg: msg} }
-func listPage(g []Game, free, reserve uint64, left time.Duration, msg string) view {
+func listPage(g []Game, systems []System, free, reserve uint64, left time.Duration, msg string) view {
 	mins := int(left.Round(time.Minute) / time.Minute)
 	l := fmt.Sprintf("%d minutes", mins)
 	if mins <= 1 {
@@ -93,7 +94,20 @@ func listPage(g []Game, free, reserve uint64, left time.Duration, msg string) vi
 	if len(msg) > 400 {
 		msg = msg[:strings.LastIndex(msg[:400], " ")+1] + "…"
 	}
-	return view{Kind: "list", Games: g, Free: free, Reserve: reserve, Left: l, Msg: msg}
+	short := map[string]string{"nes": "NES", "gb": "Game Boy"}
+	var names []string
+	for _, sys := range systems {
+		if n, ok := short[sys.Dir]; ok {
+			names = append(names, n)
+		} else {
+			names = append(names, sys.Name)
+		}
+	}
+	plays := strings.Join(names, ", ")
+	if len(names) > 1 {
+		plays = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	}
+	return view{Kind: "list", Games: g, Free: free, Reserve: reserve, Left: l, Msg: msg, Plays: plays}
 }
 
 func page(w http.ResponseWriter, status int, v view) {

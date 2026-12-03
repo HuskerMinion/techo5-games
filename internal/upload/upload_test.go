@@ -301,3 +301,30 @@ func TestClearTemp(t *testing.T) {
 	}
 	assertNoTemp(t, s.Dir)
 }
+
+// A device too slow for a system refuses its files, plain or zipped, says why, and leaves it out of
+// the page's list of systems; the others still go in.
+func TestUploadWithout(t *testing.T) {
+	f := newFixture(t)
+	f.s.Without = []string{"n64"}
+	c := f.login(t)
+	for name, body := range map[string][]byte{
+		"Space.z64": []byte("x"),
+		"Space.zip": zipWith(t, "Space.n64"),
+	} {
+		w := f.do(uploadReq(t, c, map[string][]byte{name: body}))
+		if m := msgOf(w); !strings.Contains(m, "too slow") && !strings.Contains(m, "no game file") {
+			t.Errorf("%s: %q", name, m)
+		}
+	}
+	if games := f.s.list(); len(games) != 0 {
+		t.Errorf("kept %v", games)
+	}
+	if w := f.do(uploadReq(t, c, map[string][]byte{"Space.gba": []byte("x")})); !strings.HasPrefix(msgOf(w), "Added") {
+		t.Errorf("gba: %q", msgOf(w))
+	}
+	if v := listPage(nil, f.s.systems(), 0, 0, time.Minute, ""); strings.Contains(v.Plays, "Nintendo 64") || !strings.Contains(v.Plays, "Game Boy Advance") {
+		t.Errorf("plays %q", v.Plays)
+	}
+	assertNoTemp(t, f.s.Dir)
+}

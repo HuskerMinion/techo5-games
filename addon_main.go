@@ -58,6 +58,10 @@ func runAddon(ctx context.Context, base session.Config, restarts, rotate int) {
 	svc.ControlsFile = filepath.Join(base.Data, "controls-hidden")
 	svc.LoadControls()
 	up := &upload.Server{Dir: filepath.Join(base.Data, "games"), Reserve: uploadReserve, OnChange: svc.UploadsChanged}
+	if base.Display.Kind != display.DRM {
+		// Without a GPU driver the N64 core draws its 3D in software: unplayable on the older Shows.
+		up.Without = []string{"n64"}
+	}
 	up.ClearTemp()
 	svc.Uploads = up
 	svc.Address = func() string {

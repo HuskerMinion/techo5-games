@@ -324,17 +324,38 @@ func TestRetroArchArgs(t *testing.T) {
 }
 
 func TestCoreOptionsKeepThePlayers(t *testing.T) {
-	got := CoreOptions(`vice_mapper_start = "RETROK_SPACE"` + "\nmgba_x = \"1\"")
+	got := CoreOptions(`vice_mapper_start = "RETROK_SPACE"`+"\nmgba_x = \"1\"", false, true)
 	if !strings.HasPrefix(got, `vice_mapper_start = "RETROK_SPACE"`+"\nmgba_x = \"1\"\n") {
 		t.Fatalf("lost the player's options:\n%s", got)
 	}
 	if strings.Count(got, "vice_mapper_start") != 1 || !strings.Contains(got, `vice_mapper_l = "RETROK_F1"`+"\n") {
 		t.Fatalf("defaults wrong:\n%s", got)
 	}
-	if again := CoreOptions(got); again != got {
+	if again := CoreOptions(got, false, true); again != got {
 		t.Fatalf("not stable:\n%s", again)
 	}
-	if fresh := CoreOptions(""); !strings.Contains(fresh, `vice_mapper_start = "RETROK_ESCAPE"`) {
+	if fresh := CoreOptions("", false, true); !strings.Contains(fresh, `vice_mapper_start = "RETROK_ESCAPE"`) {
 		t.Fatalf("fresh:\n%s", fresh)
+	}
+}
+
+// On a slow board the C64's exact drive is off by default; 0.1.0's written-out values move once to the
+// new defaults, and a player's own choice after that stays.
+func TestCoreOptionsUpdate(t *testing.T) {
+	old := "vice_autoloadwarp = \"disabled\"\nvice_drive_true_emulation = \"enabled\"\n"
+	got := CoreOptions(old, true, true)
+	for _, w := range []string{`vice_autoloadwarp = "mute"`, `vice_drive_true_emulation = "disabled"`} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in %q", w, got)
+		}
+	}
+	if kept := CoreOptions(old, true, false); kept != old+"vice_mapper_joyport_switch = \"---\"\nvice_mapper_l = \"RETROK_F1\"\nvice_mapper_r = \"RETROK_RETURN\"\nvice_mapper_reset = \"---\"\nvice_mapper_start = \"RETROK_ESCAPE\"\nvice_mapper_statusbar = \"---\"\nvice_mapper_y = \"SWITCH_JOYPORT\"\n" {
+		t.Errorf("changed without update: %q", kept)
+	}
+	if fast := CoreOptions(old, false, true); !strings.Contains(fast, `vice_drive_true_emulation = "enabled"`) {
+		t.Errorf("a fast board lost the exact drive: %q", fast)
+	}
+	if fresh := CoreOptions("", true, false); !strings.Contains(fresh, `vice_drive_true_emulation = "disabled"`) {
+		t.Errorf("fresh slow: %q", fresh)
 	}
 }

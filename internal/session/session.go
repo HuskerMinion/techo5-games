@@ -430,7 +430,11 @@ func Build(c Config) (Plan, error) {
 	// 0.1.0 drew the hidden controls with a transparent picture.
 	p.Remove = append(p.Remove, filepath.Join(c.Data, "overlay-blank.png"))
 	p.Files[c.overlayCfg()] = c.OverlayConfig(0)
-	p.Files[c.coreOptionsPath()] = CoreOptions(readCoreOptions(c.coreOptionsPath()))
+	// The older Shows draw in software (RetroArchConfig); 0.1.0's values move once (coreOptionUpdates).
+	marker := filepath.Join(c.Data, coreOptionsUpdated)
+	_, err = os.Stat(marker)
+	p.Files[c.coreOptionsPath()] = CoreOptions(readCoreOptions(c.coreOptionsPath()), c.Display.Kind != display.DRM, os.IsNotExist(err))
+	p.Files[marker] = "1\n"
 	for _, core := range c64Cores {
 		p.Dirs = append(p.Dirs, filepath.Join(c.configDir(), core))
 		p.Files[filepath.Join(c.configDir(), core, core+".cfg")] = KeyboardOverride()
