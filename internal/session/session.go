@@ -5,6 +5,7 @@ package session
 import (
 	"fmt"
 	"math"
+	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -163,9 +164,29 @@ func (c Config) overlayCfg() string  { return filepath.Join(c.Data, "overlay.cfg
 func (c Config) overlayPNG() string  { return filepath.Join(c.Data, pad.OverlayName) }
 func (c Config) keyboardPNG() string { return filepath.Join(c.Data, pad.KeyboardOverlayName) }
 func (c Config) blankPNG() string    { return filepath.Join(c.Data, pad.BlankOverlayName) }
-func (c Config) vpointer() string    { return filepath.Join(c.Data, "vpointer") }
-func (c Config) vinputX() string     { return filepath.Join(c.Data, "vinput-x") }
-func (c Config) vinput() string      { return filepath.Join(c.Data, "vinput") }
+
+// OverlayConfig is the overlay config with overlay first coming first (pad.OverlayCfg).
+func (c Config) OverlayConfig(first int) string {
+	return pad.OverlayCfg(c.overlayPNG(), c.keyboardPNG(), c.blankPNG(), first)
+}
+
+// WriteOverlays rewrites the overlay config so overlay first comes first, for RetroArch's next load of
+// its overlays. It is written only when it changes, and whole (renamed into place), so RetroArch never
+// reads half of it.
+func (c Config) WriteOverlays(first int) error {
+	body := c.OverlayConfig(first)
+	if old, err := os.ReadFile(c.overlayCfg()); err == nil && string(old) == body {
+		return nil
+	}
+	tmp := c.overlayCfg() + ".new"
+	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, c.overlayCfg())
+}
+func (c Config) vpointer() string { return filepath.Join(c.Data, "vpointer") }
+func (c Config) vinputX() string  { return filepath.Join(c.Data, "vinput-x") }
+func (c Config) vinput() string   { return filepath.Join(c.Data, "vinput") }
 
 // waylandSocket is the display cage makes in XDG_RUNTIME_DIR.
 const waylandSocket = "wayland-0"
@@ -406,7 +427,7 @@ func Build(c Config) (Plan, error) {
 		return Plan{}, fmt.Errorf("session: overlay: %w", err)
 	}
 	p.Files[c.blankPNG()] = string(blank)
-	p.Files[c.overlayCfg()] = pad.OverlayCfg(c.overlayPNG(), c.keyboardPNG(), c.blankPNG())
+	p.Files[c.overlayCfg()] = c.OverlayConfig(0)
 	p.Files[c.coreOptionsPath()] = CoreOptions(readCoreOptions(c.coreOptionsPath()))
 	for _, core := range c64Cores {
 		p.Dirs = append(p.Dirs, filepath.Join(c.configDir(), core))

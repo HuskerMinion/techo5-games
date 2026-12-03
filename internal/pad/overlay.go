@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"strings"
 )
 
 // OverlayName is the picture's file name, next to the overlay config.
@@ -21,12 +22,18 @@ const BlankOverlayName = "overlay-blank.png"
 // OverlayCfg is RetroArch's overlay config for the picture: display only (no descs), full screen.
 // pngPath is the picture's path; RetroArch reads a relative one from the config's folder.
 // The second overlay is the keyboard pad and the third an empty picture (the controls hidden):
-// RetroArch's OVERLAY_NEXT steps round them.
-func OverlayCfg(pngPath, keyboardPNG, blankPNG string) string {
-	return fmt.Sprintf("overlays = 3\n"+
-		"overlay0_overlay = \"%s\"\noverlay0_full_screen = true\noverlay0_descs = 0\n"+
-		"overlay1_overlay = \"%s\"\noverlay1_full_screen = true\noverlay1_descs = 0\n"+
-		"overlay2_overlay = \"%s\"\noverlay2_full_screen = true\noverlay2_descs = 0\n", pngPath, keyboardPNG, blankPNG)
+// RetroArch's OVERLAY_NEXT steps round them. first turns the ring so that overlay comes first: RetroArch
+// shows the first one each time it loads them (at its start and for every game), so the overlay that
+// should show is up without a switch, however long a slow board takes to load it.
+func OverlayCfg(pngPath, keyboardPNG, blankPNG string, first int) string {
+	pics := []string{pngPath, keyboardPNG, blankPNG}
+	var b strings.Builder
+	b.WriteString("overlays = 3\n")
+	for i := range pics {
+		fmt.Fprintf(&b, "overlay%d_overlay = \"%s\"\noverlay%d_full_screen = true\noverlay%d_descs = 0\n",
+			i, pics[((first%3+3)%3+i)%3], i, i)
+	}
+	return b.String()
 }
 
 // BlankPNG is a fully transparent picture, for the hidden controls.

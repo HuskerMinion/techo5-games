@@ -82,6 +82,9 @@ type App struct {
 	// Inputs starts vinput on lent devices' paths in the running session and returns its standard
 	// input (closing it ends vinput); lent keyboards and mice are not used if nil.
 	Inputs func(paths []string) (io.WriteCloser, error)
+	// Overlays rewrites RetroArch's overlay config with overlay first (controls.go) coming first, for
+	// its next load of them; nothing is rewritten if nil.
+	Overlays func(first int) error
 
 	mu      sync.Mutex
 	running bool
@@ -106,6 +109,7 @@ type App struct {
 	padLent      bool   // a game pad is lent: the controls hide
 	overlay      int    // the overlay RetroArch shows
 	overlayKnown bool   // and it has settled since RetroArch started
+	overlayFirst int    // the overlay the config puts first: RetroArch shows it after a load
 	content      string // the game RetroArch said is running ("" for none)
 	statusSeen   bool   // and it has said since it started
 	reloads      int    // games loaded or closed: overlay reloads
@@ -186,7 +190,8 @@ func (a *App) setStdin(w io.WriteCloser) {
 	a.fingers, a.held = map[int][]pad.Button{}, map[pad.Button]int{}
 	a.closePointerLocked() // a new RetroArch starts on the full pad
 	a.startInputsLocked()  // cage is up: RetroArch runs in it
-	a.overlay, a.overlayKnown = overlayPad, false
+	// Each start writes the config with the pad first (session.Build).
+	a.overlay, a.overlayKnown, a.overlayFirst = overlayPad, false, overlayPad
 	a.content, a.statusSeen = "", false
 	a.reloads++ // a settle from before this start never marks it settled
 	a.mu.Unlock()

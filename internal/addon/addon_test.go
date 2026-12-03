@@ -516,6 +516,55 @@ func TestControlsHide(t *testing.T) {
 	waitGot(cmdOverlayNext, cmdOverlayNext, cmdOverlayNext, cmdOverlayNext, cmdOverlayNext, cmdOverlayNext, cmdOverlayNext)
 }
 
+// With the controls hidden the overlay config is rewritten with the empty overlay first, so a game
+// that loads (RetroArch reloads its overlays, on a slow board long after the game) comes up with them
+// hidden and no switch is needed; shown again, the pad goes first again.
+func TestControlsHiddenAcrossLoad(t *testing.T) {
+	isGamepad = func(path string) bool { return path == "/dev/input/event5" }
+	t.Cleanup(func() { isGamepad = func(string) bool { return false } })
+	h := newHarness(t)
+	var mu sync.Mutex
+	var firsts []int
+	h.svc.App.Overlays = func(first int) error {
+		mu.Lock()
+		firsts = append(firsts, first)
+		mu.Unlock()
+		return nil
+	}
+	gotFirsts := func() []int {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(firsts)
+	}
+	h.panel.inputs = []addonapi.PanelInput{{Path: "/dev/input/event5", Name: "Pad", Kind: "gamepad"}}
+	h.svc.Command(tctx(t), CmdOpen, nil)
+	h.waitStart(t)
+	waitGot := func(want ...string) {
+		t.Helper()
+		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			if slices.Equal(h.got(), want) {
+				return
+			}
+		}
+		t.Fatalf("got %v want %v", h.got(), want)
+	}
+	waitGot(cmdOverlayNext, cmdOverlayNext) // pad -> keyboard -> none
+	if got := gotFirsts(); !slices.Equal(got, []int{overlayNone}) {
+		t.Fatalf("overlay config firsts %v", got)
+	}
+	h.svc.App.line("GET_STATUS CONTENTLESS")
+	h.svc.App.line("GET_STATUS PLAYING commodore_c64,Cave Runner,crc32=1234")
+	time.Sleep(3 * overlaySettle)
+	if got := h.got(); !slices.Equal(got, []string{cmdOverlayNext, cmdOverlayNext}) {
+		t.Fatalf("a load switched the overlay: %v", got)
+	}
+	h.svc.App.SetInputs(nil)
+	waitGot(cmdOverlayNext, cmdOverlayNext, cmdOverlayNext) // none -> pad
+	if got := gotFirsts(); !slices.Equal(got, []int{overlayNone, overlayPad}) {
+		t.Fatalf("overlay config firsts %v", got)
+	}
+}
+
 func TestKeyBit(t *testing.T) {
 	pad64 := "3fff000000000000 0 0 0 0" // BTN_SOUTH.. on a 64-bit kernel
 	if !keyBit(pad64, 0x130) || keyBit(pad64, 0x110) {

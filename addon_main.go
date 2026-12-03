@@ -49,9 +49,10 @@ func runAddon(ctx context.Context, base session.Config, restarts, rotate int) {
 		Run:      runner(base, restarts, rotate),
 		OnChange: svc.Publish,
 		// Touches arrive in the visible display, as the lease and -rotate make it.
-		Size:    func(l addon.Lease) (int, int) { return leaseDisplay(l, base.Display, rotate).Visible() },
-		Pointer: func() (io.WriteCloser, error) { return startPointer(base) },
-		Inputs:  func(paths []string) (io.WriteCloser, error) { return startInputs(base, paths) },
+		Size:     func(l addon.Lease) (int, int) { return leaseDisplay(l, base.Display, rotate).Visible() },
+		Pointer:  func() (io.WriteCloser, error) { return startPointer(base) },
+		Inputs:   func(paths []string) (io.WriteCloser, error) { return startInputs(base, paths) },
+		Overlays: base.WriteOverlays,
 	}
 	svc.App = app
 	svc.ControlsFile = filepath.Join(base.Data, "controls-hidden")

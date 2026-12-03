@@ -85,13 +85,15 @@ func (a *App) watch(w io.WriteCloser) {
 }
 
 // contentChangedLocked follows a game loaded or closed: RetroArch has reloaded its overlays and shows
-// the first, the C64's keyboard is gone, and once RetroArch settles the right overlay is set again.
+// the config's first (overlayFirst, kept as the one that should show), the C64's keyboard is gone, and
+// once RetroArch settles the right overlay is set again if that changed meanwhile. A slow board loads
+// the overlays well after the game, so a switch alone would be lost (and the controls stay up).
 // a.mu is held.
 func (a *App) contentChangedLocked() {
 	if a.kbd {
 		a.setKeyboardLocked(false)
 	}
-	a.overlay, a.overlayKnown = overlayPad, false
+	a.overlay, a.overlayKnown = a.overlayFirst, false
 	a.reloads++
 	n := a.reloads
 	go func() {
@@ -187,6 +189,15 @@ func (a *App) syncControls() {
 		changes = a.releaseAllLocked()
 	}
 	steps := 0
+	// The overlay RetroArch's next load should show: a load drops the C64's keyboard.
+	first := overlayPad
+	if a.hiddenLocked() {
+		first = overlayNone
+	}
+	rewrite := a.stdin != nil && a.Overlays != nil && first != a.overlayFirst
+	if rewrite {
+		a.overlayFirst = first
+	}
 	if a.stdin != nil && a.overlayKnown {
 		want := overlayPad
 		switch {
@@ -199,6 +210,11 @@ func (a *App) syncControls() {
 		a.overlay = want
 	}
 	a.mu.Unlock()
+	if rewrite {
+		if err := a.Overlays(first); err != nil {
+			slog.Warn("games: overlay config not written", "err", err)
+		}
+	}
 	if len(changes) > 0 {
 		a.send(changes)
 	}
