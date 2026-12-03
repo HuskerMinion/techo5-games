@@ -1,0 +1,48 @@
+{
+  "id": "techo5-games",
+  "version": "0.1.0",
+  "command": [
+    "techo5-games"
+  ],
+  "args": [
+    "-data",
+    "{state}"
+  ],
+  "ports": [
+    {"proto": "tcp", "port": 32520, "why": "its upload page, open only after Add games is tapped on the device"}
+  ],
+  "root": false,
+  "page": "http://{device}:32520/",
+  "memory_mb": 400,
+  "tmp_mb": 64,
+  "files": [
+    "vice_x64sc_libretro.so",
+    "mupen64plus_next_libretro.so"
+  ],
+  "api": 1,
+  "capabilities": [
+    "commands",
+    "entities",
+    "screen",
+    "panel"
+  ],
+  "commands": [
+    {
+      "name": "open"
+    },
+    {
+      "name": "back"
+    },
+    {
+      "name": "close"
+    }
+  ],
+  "entities": [
+    {
+      "domain": "binary_sensor",
+      "id": "showing",
+      "name": "Showing",
+      "icon": "mdi:gamepad-variant"
+    }
+  ]
+}

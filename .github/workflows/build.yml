@@ -1,0 +1,107 @@
+# Tests every push and pull request. A vX.Y.Z tag also builds the two device binaries and, on an arm64
+# runner, the two libretro cores Alpine does not package (cores/build.sh, pinned commits), attests them
+# (Sigstore, keyless: the files are tied to this workflow, this commit and the tag), and opens a draft
+# release with them and the cores' sources, which is published by hand once its notes are written.
+# Check a file with:
+#   gh attestation verify techo5-games-arm --repo HuskerMinion/techo5-games --source-ref refs/tags/<tag>
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.27'
+
+      - name: Vet and test
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -race ./...
+
+      - name: Build
+        run: if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="$GITHUB_REF_NAME" ./build.sh; else ./build.sh; fi
+
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: |
+            bin/techo5-games-arm
+            bin/techo5-games-arm64
+            bin/addon.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: techo5-games-${{ github.ref_name }}
+          path: |
+            bin/techo5-games-arm
+            bin/techo5-games-arm64
+            bin/addon.json
+            bin/SHA256SUMS
+
+  cores:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build the cores
+        run: cores/build.sh
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: |
+            cores/out/vice_x64sc_libretro.so
+            cores/out/mupen64plus_next_libretro.so
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cores
+          path: |
+            cores/out/*.so
+            cores/out/*.tar.gz
+            cores/out/SOURCES
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, cores]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dl
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dl
+          mv techo5-games-*/* cores/* .
+          sha256sum techo5-games-arm techo5-games-arm64 addon.json *.so *.tar.gz SOURCES > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "techo5-games $GITHUB_REF_NAME" \
+            --notes "Notes to come." techo5-games-arm techo5-games-arm64 addon.json *.so *.tar.gz SOURCES SHA256SUMS
