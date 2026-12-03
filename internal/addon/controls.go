@@ -55,17 +55,24 @@ func (a *App) watch(w io.WriteCloser) {
 			}
 		}
 	}
+	a.mu.Lock()
+	n := a.reloads
+	a.mu.Unlock()
 	time.Sleep(overlaySettle)
 	a.mu.Lock()
 	same := a.stdin == w
-	if same {
+	// A game that loaded meanwhile reloads the overlays: its own settle sets them (contentChangedLocked).
+	settle := same && a.reloads == n
+	if settle {
 		a.overlayKnown = true
 	}
 	a.mu.Unlock()
 	if !same {
 		return
 	}
-	a.syncControls()
+	if settle {
+		a.syncControls()
+	}
 	for {
 		time.Sleep(statusEvery)
 		a.mu.Lock()
