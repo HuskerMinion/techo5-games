@@ -5,6 +5,7 @@ package upload
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -81,6 +82,8 @@ type Server struct {
 	OnChange func()
 	// Without are the systems (their Dir) this device does not play: their files are refused.
 	Without []string
+	// Library is the owner's network library, nil without one (library.go).
+	Library Library
 
 	mu       sync.Mutex
 	code     string
@@ -195,6 +198,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /code", s.enterCode)
 	mux.HandleFunc("POST /upload", s.upload)
 	mux.HandleFunc("POST /delete", s.remove)
+	mux.HandleFunc("GET /library", s.libraryPage)
+	mux.HandleFunc("POST /library/keep", s.libraryKeep)
 	return headers(mux)
 }
 
@@ -218,7 +223,14 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusOK, codePage(""))
 	default:
 		free, _ := s.freeSpace()
-		page(w, http.StatusOK, listPage(s.list(), s.systems(), free, s.Reserve, until.Sub(s.clock()), r.URL.Query().Get("msg")))
+		v := listPage(s.list(), s.systems(), free, s.Reserve, until.Sub(s.clock()), r.URL.Query().Get("msg"))
+		if s.Library != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			v.LibState, v.LibName = s.Library.Status(ctx)
+			cancel()
+			v.HasLibrary = true
+		}
+		page(w, http.StatusOK, v)
 	}
 }
 
@@ -270,6 +282,9 @@ type Game struct {
 	System System
 	Name   string
 	Size   int64
+	// Library: put on the device from the library (a link to TECHO5's kept copy); Missing: that
+	// copy has gone for now (it comes back when the library can be reached).
+	Library, Missing bool
 }
 
 func (s *Server) list() []Game {
@@ -280,14 +295,27 @@ func (s *Server) list() []Game {
 			continue
 		}
 		for _, e := range entries {
-			if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") {
+			if strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			if e.Type()&os.ModeSymlink != 0 {
+				g := Game{System: sys, Name: e.Name(), Library: true}
+				if fi, err := os.Stat(filepath.Join(s.Dir, sys.Dir, e.Name())); err == nil {
+					g.Size = fi.Size()
+				} else {
+					g.Missing = true
+				}
+				out = append(out, g)
+				continue
+			}
+			if !e.Type().IsRegular() {
 				continue
 			}
 			fi, err := e.Info()
 			if err != nil {
 				continue
 			}
-			out = append(out, Game{sys, e.Name(), fi.Size()})
+			out = append(out, Game{System: sys, Name: e.Name(), Size: fi.Size()})
 		}
 	}
 	return out
@@ -556,6 +584,10 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "That game is not on the device.")
 		return
 	}
+	if s.removeLibraryGame(r.Context(), sysDir, name) {
+		redirectMsg(w, r, "Removed "+name+".")
+		return
+	}
 	if err := os.Remove(filepath.Join(s.Dir, sysDir, name)); err != nil {
 		redirectMsg(w, r, "That game is not on the device.")
 		return
@@ -567,3 +599,5 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 func redirectMsg(w http.ResponseWriter, r *http.Request, msg string) {
 	http.Redirect(w, r, "/?msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }
+
+func urlQuery(s string) string { return url.QueryEscape(s) }

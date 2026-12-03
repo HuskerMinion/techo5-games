@@ -52,6 +52,9 @@ type Service struct {
 	// ControlsFile is where the player's choice to hide the on-screen controls is kept (the file is
 	// there while they are off); not kept if "".
 	ControlsFile string
+	// LibraryReady is told (on its own goroutine) when TECHO5 connects and whenever the library
+	// becomes reachable: games put on the device from it are kept again if the cache dropped them.
+	LibraryReady func(ctx context.Context)
 
 	mu  sync.Mutex
 	api *addonapi.Client
@@ -114,6 +117,9 @@ func (s *Service) Serve(ctx context.Context, c *addonapi.Client) {
 	}()
 	s.drawTile(ctx)
 	s.Publish(s.App.Showing())
+	if s.LibraryReady != nil {
+		go s.LibraryReady(ctx)
+	}
 	// Touches go to the pad one at a time, off this loop: each can wait on RetroArch, and the panel's
 	// state (the screen taken back) must never queue behind them.
 	touches := make(chan PanelTouch, 64)
@@ -139,6 +145,10 @@ func (s *Service) Serve(ctx context.Context, c *addonapi.Client) {
 			}
 		case addonapi.EventSettings:
 			// No settings yet.
+		case addonapi.EventLibraryState:
+			if st, ok := addonapi.LibraryStateOf(ev); ok && st.State == addonapi.LibraryOK && s.LibraryReady != nil {
+				go s.LibraryReady(ctx)
+			}
 		case addonapi.EventPanelState:
 			var st PanelState
 			if ev.Decode(&st) == nil && !st.Active {
@@ -417,4 +427,11 @@ func (s *Service) setControlsHidden(off bool) {
 	if err != nil {
 		slog.Warn("games: the on-screen controls choice was not kept", "err", err)
 	}
+}
+
+// API is TECHO5's add-on API while it is connected, nil while it is not.
+func (s *Service) API() *addonapi.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.api
 }

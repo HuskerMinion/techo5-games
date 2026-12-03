@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-var tmpl = template.Must(template.New("page").Funcs(template.FuncMap{
+var funcs = template.FuncMap{
 	"mb": func(n any) string {
 		var v float64
 		switch x := n.(type) {
@@ -25,7 +25,10 @@ var tmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 		}
 		return fmt.Sprintf("%.1f MB", v/(1<<20))
 	},
-}).Parse(`<!doctype html>
+}
+
+// head is every page's start: its styles and its opening tags.
+const head = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TECHO5 Games</title>
@@ -48,7 +51,9 @@ li:first-child{border-top:0}
 li span{overflow-wrap:anywhere}
 form.inline{display:inline;margin:0}
 </style></head><body><main>
-<h1>Games on this device</h1>
+`
+
+var tmpl = template.Must(template.New("page").Funcs(funcs).Parse(head + `<h1>Games on this device</h1>
 {{if eq .Kind "closed"}}
 <div class="card"><p>Uploads are closed.</p>
 <p class="muted">On the device, open <b>Add-ons</b>, then <b>Games</b>, and tap <b>Add games</b>. Then reload this page.</p></div>
@@ -65,13 +70,37 @@ form.inline{display:inline;margin:0}
 <p><button>Upload</button></p>
 <p class="muted">{{.Plays}} files, or a .zip with one inside. Up to 1 GB each. {{mb .Free}} free; uploads stop with {{mb .Reserve}} left. Open for {{.Left}} more.</p>
 </form></div>
+{{if .HasLibrary}}<h2>Your library</h2>
+<div class="card">{{if eq .LibState "ok"}}<p><a href="/library">Browse {{.LibName}}</a> and put games on the device.</p>
+<p class="muted">They are kept on the device, so they play even when the library can't be reached.</p>
+{{else if eq .LibState "unreachable"}}<p>{{.LibName}} can't be reached from the device right now.</p><p class="muted">Games already put on the device still play.</p>
+{{else if eq .LibState "none"}}<p class="muted">To play games from a network share: on the device's setup page, open <b>Add-ons</b>, then <b>Games</b>, and choose a library folder.</p>
+{{else}}<p class="muted">The library is not available right now.</p>{{end}}</div>
+{{end}}
 <h2>On the device</h2>
 <div class="card">{{if .Games}}<ul>
-{{range .Games}}<li><span>{{.Name}} <span class="muted">· {{.System.Name}} · {{mb .Size}}</span></span>
+{{range .Games}}<li><span>{{.Name}} <span class="muted">· {{.System.Name}}{{if .Missing}} · from the library, back when it can be reached{{else}} · {{mb .Size}}{{if .Library}} · from the library{{end}}{{end}}</span></span>
 <form class="inline" method="post" action="/delete"><input type="hidden" name="system" value="{{.System.Dir}}"><input type="hidden" name="name" value="{{.Name}}"><button class="link">Remove</button></form></li>
 {{end}}</ul>{{else}}<p class="muted">No games yet.</p>{{end}}</div>
 {{end}}
-</main></body></html>`))
+` + "</main></body></html>"))
+
+var libraryTmpl = template.Must(template.New("library").Funcs(funcs).Parse(head + `<h1>Your library{{if .Name}}: {{.Name}}{{end}}</h1>
+<p><a href="/">Back to games on this device</a></p>
+{{if .Msg}}<div class="card msg">{{.Msg}}</div>{{end}}
+{{if eq .State "ok"}}
+<p class="muted"><a href="/library">Top</a>{{range .Crumbs}} / {{.}}{{end}}</p>
+<div class="card">{{if .Entries}}<ul>
+{{if .Path}}<li><span><a href="/library?path={{.Up}}">Up one folder</a></span></li>{{end}}
+{{range .Entries}}<li>{{if .Dir}}<span><a href="/library?path={{.Path}}">{{.Name}}/</a></span>
+{{else}}<span>{{.Name}} <span class="muted">· {{mb .Size}}</span></span>
+{{if .OnDevice}}<span class="muted">On the device</span>{{else}}<form class="inline" method="post" action="/library/keep"><input type="hidden" name="path" value="{{.Path}}"><button class="link">Put on device</button></form>{{end}}{{end}}</li>
+{{end}}</ul>{{else}}<p class="muted">No games or folders here.</p>{{end}}</div>
+{{if .Next}}<p><a href="/library?path={{.Path}}&amp;cursor={{.Next}}">More</a></p>{{end}}
+<p class="muted">A game put on the device is kept there, so it plays even when the library can't be reached. It appears in RetroArch in its system's folder.</p>
+{{else if eq .State "unreachable"}}<div class="card"><p>{{.Name}} can't be reached from the device right now.</p></div>
+{{else}}<div class="card"><p class="muted">No library folder is chosen for Games. On the device's setup page, open <b>Add-ons</b>, then <b>Games</b>, and choose one.</p></div>{{end}}
+` + "</main></body></html>"))
 
 type view struct {
 	Kind    string
@@ -81,6 +110,9 @@ type view struct {
 	Reserve uint64
 	Left    string
 	Plays   string // the systems this device plays, for the upload card
+	// The library's card: shown when the device has library1; its state and name (library.go).
+	HasLibrary        bool
+	LibState, LibName string
 }
 
 func closedPage() view         { return view{Kind: "closed"} }
@@ -114,4 +146,10 @@ func page(w http.ResponseWriter, status int, v view) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = tmpl.Execute(w, v)
+}
+
+func libraryTmplPage(w http.ResponseWriter, status int, v libraryView) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_ = libraryTmpl.Execute(w, v)
 }

@@ -1,6 +1,6 @@
 {
   "id": "techo5-games",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "command": [
     "techo5-games"
   ],
@@ -9,7 +9,7 @@
     "{state}"
   ],
   "ports": [
-    {"proto": "tcp", "port": 32520, "why": "its upload page, open only after Add games is tapped on the device"}
+    {"proto": "tcp", "port": 32520, "why": "its page for adding games (uploads and your library), open only after Add games is tapped on the device"}
   ],
   "root": false,
   "page": "http://{device}:32520/",
@@ -24,7 +24,11 @@
     "commands",
     "entities",
     "screen",
-    "panel"
+    "panel",
+    "library.read"
+  ],
+  "libraries": [
+    {"id": "games", "for": "Your games (C64, NES, Game Boy, GBA, N64), in any folders"}
   ],
   "commands": [
     {

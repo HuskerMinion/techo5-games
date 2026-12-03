@@ -64,6 +64,21 @@ than 16 MB is unpacked when it is uploaded.
 
 In RetroArch, open a game with **Load Content > Start Directory**: the games are in folders by system.
 
+### From your network library
+
+Games can also come from a network share (a NAS, Home Assistant's Samba add-on, a shared folder on a
+computer), with no uploading. It needs a TECHO5 version with libraries.
+
+1. On the device's setup page, add the share under **Libraries**, then on the Games add-on's card choose
+   the folder your games are in. TECHO5 keeps the share's login; Games never sees it.
+2. Open the games page as above (**Add games** on the device, then the address and code). Under **Your
+   library**, browse the folders and tap **Put on device** beside a game.
+
+A game put on the device is kept in TECHO5's library cache, so it plays even when the share can't be
+reached, and it shows up in RetroArch in its system's folder like an uploaded one. **Remove** takes it off
+the device and lets the cache drop it. If the cache drops a game to make room, it is fetched again the
+next time the share can be reached.
+
 ## Playing
 
 Tap **Play** on the add-on's tile page. Getting back to TECHO5 always works: swipe down from the top

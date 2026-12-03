@@ -2,5 +2,7 @@ github.com/HuskerMinion/techo5/echod v0.0.0-20261201230633-f56826051139 h1:NgVyE
 github.com/HuskerMinion/techo5/echod v0.0.0-20261201230633-f56826051139/go.mod h1:k81a+T24kwjYiz8umUMCdeWxqOjLrBeQiREkwUryoRY=
 github.com/HuskerMinion/techo5/echod v0.0.0-20261202224153-262c0bd03fd1 h1:5Xf3S4w9hruMcdJt8ycgIse3XGifza2agKejD/o3eXk=
 github.com/HuskerMinion/techo5/echod v0.0.0-20261202224153-262c0bd03fd1/go.mod h1:k81a+T24kwjYiz8umUMCdeWxqOjLrBeQiREkwUryoRY=
+github.com/HuskerMinion/techo5/echod v0.0.0-20261203210329-0b99bbe56350 h1:K24DEI9m+z17JIn1MMhhXL0a3y9BQ5IiEby0h+GMd6g=
+github.com/HuskerMinion/techo5/echod v0.0.0-20261203210329-0b99bbe56350/go.mod h1:xg1eMndnfJfJP6xvyvRURkMDBr5W1FGQou36SsoSFnw=
 golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
 golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

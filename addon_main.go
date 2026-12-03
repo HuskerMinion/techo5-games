@@ -64,6 +64,8 @@ func runAddon(ctx context.Context, base session.Config, restarts, rotate int) {
 	}
 	up.ClearTemp()
 	svc.Uploads = up
+	up.Library = library{svc}
+	svc.LibraryReady = up.RestoreLibrary
 	svc.Address = func() string {
 		if ip := lanIP(); ip != "" {
 			return fmt.Sprintf("http://%s:%d", ip, upload.Port)
