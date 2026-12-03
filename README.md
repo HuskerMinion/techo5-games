@@ -23,9 +23,9 @@ A `.zip` with one game inside works too.
 
 ## Devices
 
-It needs TECHO5 v1.6.61 or later: it uses the add-on API's panel handoff, multi-touch, Bluetooth
-controllers and keyboards that TECHO5 lends to the add-on holding the screen, and a memory-only scratch
-folder.
+It needs TECHO5 v1.6.63 or later: it uses the add-on API's panel handoff, multi-touch, Bluetooth
+controllers and keyboards that TECHO5 lends to the add-on holding the screen, a memory-only scratch
+folder, and network libraries.
 
 Tried so far:
 
@@ -41,8 +41,7 @@ drive, so a game loads in under half a minute instead of two. A game whose own f
 needs the exact drive: in RetroArch's menu, **Quick Menu > Core Options**, turn **True Drive
 Emulation** on.
 
-Bluetooth game pads in PlayStation (A) mode on the Show 5 and the Show 8 1st gen need TECHO5 v1.6.62 or
-later.
+Bluetooth game pads in PlayStation (A) mode work on the older Shows too (tried on the Show 5 2nd gen).
 
 ## Install
 
@@ -67,7 +66,7 @@ In RetroArch, open a game with **Load Content > Start Directory**: the games are
 ### From your network library
 
 Games can also come from a network share (a NAS, Home Assistant's Samba add-on, a shared folder on a
-computer), with no uploading. It needs a TECHO5 version with libraries.
+computer), with no uploading.
 
 1. On the device's setup page, add the share under **Libraries**, then on the Games add-on's card choose
    the folder your games are in. TECHO5 keeps the share's login; Games never sees it.
