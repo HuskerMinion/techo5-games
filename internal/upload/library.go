@@ -198,8 +198,9 @@ func (s *Server) putOnDevice(ctx context.Context, p string) (string, error) {
 		return "", errors.New("The library could not give " + name + ": " + err.Error())
 	}
 	n, err := s.placeKept(ctx, p, name, kept, sys, isZip)
-	if err != nil && !errors.Is(err, errOnDevice) {
-		// Not put on the device: nothing would ever let the cache drop the copy.
+	if err != nil && !s.recorded(p) {
+		// Not put on the device (and not by another request meanwhile, a second tap): nothing would
+		// ever let the cache drop the copy.
 		if ferr := s.Library.Forget(ctx, p); ferr != nil {
 			slog.Info("games: the library cache kept a game not put on the device", "err", ferr)
 		}
@@ -313,7 +314,8 @@ func (s *Server) RestoreLibrary(ctx context.Context) {
 		// The record is not rewritten: only the link changes, and only for a game still on the
 		// device (it may have been removed while it was kept again).
 		s.libMu.Lock()
-		if slices.Contains(s.libraryGames(), g) {
+		still := slices.Contains(s.libraryGames(), g)
+		if still {
 			if old, err := os.Readlink(link); err != nil || old != kept {
 				os.Remove(link)
 				if err := os.Symlink(kept, link); err != nil {
@@ -322,6 +324,12 @@ func (s *Server) RestoreLibrary(ctx context.Context) {
 			}
 		}
 		s.libMu.Unlock()
+		if !still && !s.recorded(g.Path) {
+			// Removed while it was kept again: its new copy would stay in the cache for nothing.
+			if err := s.Library.Forget(ctx, g.Path); err != nil {
+				slog.Info("games: the library cache kept a removed game", "err", err)
+			}
+		}
 	}
 }
 
@@ -355,4 +363,11 @@ func (s *Server) unpackLibraryGame(ctx context.Context, sys System, zf *zip.File
 		s.OnChange()
 	}
 	return name, nil
+}
+
+// recorded says whether the library's file p is on the device, as a link the record holds.
+func (s *Server) recorded(p string) bool {
+	s.libMu.Lock()
+	defer s.libMu.Unlock()
+	return slices.ContainsFunc(s.libraryGames(), func(g libraryGame) bool { return g.Path == p })
 }

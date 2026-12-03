@@ -215,6 +215,9 @@ func TestLibraryRemoveDuringRestore(t *testing.T) {
 	if g := f.s.libraryGames(); len(g) != 0 {
 		t.Errorf("record %+v", g)
 	}
+	if n := len(slices.DeleteFunc(slices.Clone(lib.forgot), func(p string) bool { return p != "gba/Space.gba" })); n != 2 {
+		t.Errorf("the copy kept again was not forgotten: %v", lib.forgot)
+	}
 }
 
 // A game the library gave but that could not be put on the device is forgotten again, so no copy
