@@ -530,3 +530,25 @@ func TestKeyBit(t *testing.T) {
 		t.Error("mouse mask")
 	}
 }
+
+// Select while RetroArch is paused (its menu is open) does not reach the core: the C64's keyboard
+// stays as it was, and so does the pad.
+func TestSelectWhilePaused(t *testing.T) {
+	h := newHarness(t)
+	h.svc.Command(tctx(t), CmdOpen, nil)
+	h.waitStart(t)
+	h.svc.App.line("GET_STATUS PAUSED commodore_c64,Cave Runner,crc32=1234") // seen first: the game is on
+	sx, sy := px(0.43, 0.07)
+	h.touch(t, 0, "down", sx, sy)
+	h.touch(t, 0, "up", sx, sy)
+	h.svc.App.line("GET_STATUS PAUSED commodore_c64,Cave Runner,crc32=1234")
+	if got := h.got(); !slices.Equal(got, []string{cmdStatus}) {
+		t.Fatalf("got %v", got)
+	}
+	h.svc.App.mu.Lock()
+	kbd := h.svc.App.kbd
+	h.svc.App.mu.Unlock()
+	if kbd {
+		t.Fatal("the keyboard came up while paused")
+	}
+}

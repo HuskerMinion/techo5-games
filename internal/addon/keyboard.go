@@ -30,8 +30,9 @@ func (a *App) line(s string) {
 	if !ok {
 		return
 	}
-	system, content := "", ""
+	system, content, playing := "", "", false
 	if state, info, ok := strings.Cut(rest, " "); ok && (state == "PLAYING" || state == "PAUSED") {
+		playing = state == "PLAYING" // paused, as in RetroArch's menu, Select does not reach the core
 		system, _, _ = strings.Cut(info, ",")
 		content = info
 	}
@@ -48,7 +49,7 @@ func (a *App) line(s string) {
 	a.askedStatus = false
 	flip := false
 	switch {
-	case asked && keyboardSystems[system]:
+	case asked && playing && keyboardSystems[system]:
 		flip = true // Select showed or hid the keyboard
 	case system == "" && a.kbd:
 		flip = true // the game closed with the keyboard up

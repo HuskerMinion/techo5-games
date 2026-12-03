@@ -100,6 +100,7 @@ func (s *Server) freeSpace() (uint64, error) {
 // ClearTemp removes what an upload stopped by a crash or a power cut left in Dir: the partial upload
 // and unpack files, which the page never lists.
 func (s *Server) ClearTemp() {
+	os.MkdirAll(s.Dir, 0o700) // and the folder is there, so the page's free space is right before the first upload
 	for _, pat := range []string{".upload-*", ".unpack-*"} {
 		m, _ := filepath.Glob(filepath.Join(s.Dir, pat))
 		for _, f := range m {
@@ -220,6 +221,9 @@ func (s *Server) enterCode(w http.ResponseWriter, r *http.Request) {
 	if len(got) != len(s.code) || subtle.ConstantTimeCompare([]byte(got), []byte(s.code)) != 1 {
 		s.attempts++
 		tooMany := s.attempts >= maxAttempts
+		if tooMany {
+			s.code, s.token = "", "" // closed at once: no request waiting on s.mu tries another code
+		}
 		s.mu.Unlock()
 		if tooMany {
 			slog.Warn("games: upload page closed after wrong codes")
@@ -362,9 +366,6 @@ func (s *Server) save(r io.Reader, clientName string) (string, error) {
 	if err := s.copyWithRoom(tmp, r); err != nil {
 		return "", err
 	}
-	if err := tmp.Sync(); err != nil {
-		return "", err
-	}
 	src := tmp.Name()
 	if isZip {
 		zs, zf, err := zipSystem(tmp)
@@ -384,6 +385,11 @@ func (s *Server) save(r io.Reader, clientName string) (string, error) {
 				return "", err
 			}
 			src = un
+		}
+	}
+	if src == tmp.Name() { // kept as uploaded (an unpacked game was synced by unpack)
+		if err := tmp.Sync(); err != nil {
+			return "", err
 		}
 	}
 	if err := tmp.Close(); err != nil {
