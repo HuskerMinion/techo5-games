@@ -41,6 +41,9 @@ drive, so a game loads in under half a minute instead of two. A game whose own f
 needs the exact drive: in RetroArch's menu, **Quick Menu > Core Options**, turn **True Drive
 Emulation** on.
 
+The Commodore 64 and Nintendo 64 cores only start their first game cleanly, so when you load a second
+game for one of them, Games starts RetroArch again with that game (a few seconds).
+
 Bluetooth game pads in PlayStation (A) mode work on the older Shows too (tried on the Show 5 2nd gen).
 
 ## Install

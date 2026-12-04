@@ -28,6 +28,21 @@ type Supervisor struct {
 	// OnLine is given each line a Main started with Stdin writes to its standard output (RetroArch's
 	// answers to commands); the output still goes to the log too.
 	OnLine func(string)
+
+	mu   sync.Mutex
+	cur  *proc    // Main, while it runs
+	next []string // Main's command line for its next start (Restart)
+}
+
+// Restart stops Main and starts it again at once with argv, not counted as a crash.
+func (s *Supervisor) Restart(argv []string) {
+	s.mu.Lock()
+	s.next = argv
+	pr := s.cur
+	s.mu.Unlock()
+	if pr != nil {
+		go pr.stop(s.Grace)
+	}
 }
 
 func (s *Supervisor) defaults() {
@@ -122,6 +137,9 @@ func (s *Supervisor) Run(ctx context.Context, p Plan) error {
 		if err != nil {
 			return err
 		}
+		s.mu.Lock()
+		s.cur = pr
+		s.mu.Unlock()
 		if err := s.waitReady(ctx, p.Main, pr); err == nil {
 			for _, a := range p.After {
 				// The display's socket is there before its outputs are: a step that talks to them
@@ -152,6 +170,15 @@ func (s *Supervisor) Run(ctx context.Context, p Plan) error {
 		}
 		if ctx.Err() != nil {
 			return nil
+		}
+		s.mu.Lock()
+		next := s.next
+		s.cur, s.next = nil, nil
+		s.mu.Unlock()
+		if next != nil {
+			s.Log.Info("session: restarting", "proc", p.Main.Name)
+			p.Main.Argv = next
+			continue
 		}
 		crashes++
 		s.Log.Error("session: exited", "proc", p.Main.Name, "err", pr.err, "crashes", crashes)
@@ -360,4 +387,34 @@ func lastLines(path string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// LastLoaded is the core and game RetroArch's log at path says it loaded last ("" for each it does not
+// name). The log is written line by line as RetroArch goes (log_to_file).
+func LastLoaded(path string) (core, content string) {
+	for _, l := range strings.Split(lastLines(path, 400), "\n") {
+		if v, ok := quoted(l, "[Core] Loading dynamic libretro core from: "); ok {
+			core = v
+		} else if v, ok := quoted(l, "[Core] Using content: "); ok {
+			content = v
+		}
+	}
+	return core, content
+}
+
+// quoted is the quoted text after prefix in line, as RetroArch logs a path: prefix"path".
+func quoted(line, prefix string) (string, bool) {
+	i := strings.Index(line, prefix)
+	if i < 0 {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(line[i+len(prefix):], `"`)
+	if !ok {
+		return "", false
+	}
+	end := strings.LastIndex(rest, `"`)
+	if end <= 0 {
+		return "", false
+	}
+	return rest[:end], true
 }

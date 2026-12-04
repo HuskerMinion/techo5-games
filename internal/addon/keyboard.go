@@ -37,6 +37,9 @@ func (a *App) line(s string) {
 		content = info
 	}
 	a.mu.Lock()
+	if content != "" && content != a.content {
+		a.gameLoadedLocked(system, content)
+	}
 	if a.statusSeen && content != a.content {
 		a.content = content
 		a.askedStatus = false

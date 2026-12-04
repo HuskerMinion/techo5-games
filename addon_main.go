@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/HuskerMinion/techo5-games/internal/addon"
@@ -37,8 +38,37 @@ func runner(base session.Config, restarts, rotate int) addon.Runner {
 			return err
 		}
 		sup := &session.Supervisor{MaxRestarts: restarts, Grace: stopGrace, OnStdin: h.Stdin, OnLine: h.Line}
+		if h.Reload != nil {
+			h.Reload(func(label string) error { return reloadGame(c, plan.MainLog, sup, label) })
+		}
 		return sup.Run(ctx, plan)
 	}
+}
+
+// reloadWait is how long reloadGame looks in RetroArch's log for the game GET_STATUS named.
+var reloadWait = 3 * time.Second
+
+// reloadGame starts RetroArch again with the game it just loaded, named label by GET_STATUS (its file
+// name without the extension), as RetroArch's log names it.
+func reloadGame(c session.Config, logPath string, sup *session.Supervisor, label string) error {
+	var core, content string
+	for end := time.Now().Add(reloadWait); ; time.Sleep(200 * time.Millisecond) {
+		core, content = session.LastLoaded(logPath)
+		base := filepath.Base(content)
+		if core != "" && content != "" && strings.TrimSuffix(base, filepath.Ext(base)) == label {
+			break
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("RetroArch's log does not name %q", label)
+		}
+	}
+	c.Core, c.Content = core, content
+	plan, err := session.Build(c)
+	if err != nil {
+		return err
+	}
+	sup.Restart(plan.Main.Argv)
+	return nil
 }
 
 // runAddon serves TECHO5's add-on API until ctx ends, reconnecting when the connection drops.

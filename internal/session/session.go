@@ -370,7 +370,10 @@ func KeyboardOverride() string {
 		{"input_player1_left", "left"}, {"input_player1_right", "right"},
 		{"input_player1_b", "rctrl"}, // the C64 core's fire button
 	}
-	for _, b := range []string{"a", "x", "y", "start", "select", "l", "r", "l2", "r2", "l3", "r3"} {
+	// RetroArch's light gun has Start on Enter and Select on Right Shift by default, and a key bound
+	// to any of player 1's controls never reaches the core: the C64's Return and Right Shift did not.
+	for _, b := range []string{"a", "x", "y", "start", "select", "l", "r", "l2", "r2", "l3", "r3",
+		"gun_start", "gun_select"} {
 		kv = append(kv, [2]string{"input_player1_" + b, "nul"})
 	}
 	for _, k := range []string{"input_save_state", "input_load_state", "input_state_slot_increase",

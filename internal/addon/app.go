@@ -32,6 +32,9 @@ type Runner func(ctx context.Context, lease Lease, h Hooks) error
 type Hooks struct {
 	Stdin func(io.WriteCloser)
 	Line  func(string)
+	// Reload is given the run's way to start RetroArch again with the game it just loaded, the one
+	// GET_STATUS calls label (reload.go).
+	Reload func(reload func(label string) error)
 }
 
 // RetroArch's stdin commands the add-on sends.
@@ -114,6 +117,9 @@ type App struct {
 	content        string     // the game RetroArch said is running ("" for none)
 	statusSeen     bool       // and it has said since it started
 	reloads        int        // games loaded or closed: overlay reloads
+
+	reload func(label string) error // this run's (Hooks.Reload)
+	loaded map[string]int           // games loaded by system since RetroArch started (reload.go)
 }
 
 // ErrNotShowing is returned for what needs RetroArch on the screen.
@@ -166,7 +172,7 @@ func (a *App) run(ctx context.Context, lease Lease, ended chan struct{}) {
 	a.mu.Lock()
 	a.overlayFirst = overlayPad
 	a.mu.Unlock()
-	err := a.Run(ctx, lease, Hooks{Stdin: a.setStdin, Line: a.line})
+	err := a.Run(ctx, lease, Hooks{Stdin: a.setStdin, Line: a.line, Reload: a.setReload})
 	if err != nil && ctx.Err() == nil {
 		slog.Error("games: ended", "err", err)
 	}
@@ -174,6 +180,7 @@ func (a *App) run(ctx context.Context, lease Lease, ended chan struct{}) {
 	// and takes it afresh: TECHO5's release is the add-on's, and would end a lease taken before it.
 	a.mu.Lock()
 	a.stdin = nil
+	a.reload = nil
 	a.fingers, a.held = nil, nil
 	a.closePointerLocked()
 	a.closeInputsLocked()
@@ -200,6 +207,7 @@ func (a *App) setStdin(w io.WriteCloser) {
 	// written after a crash restart.
 	a.overlay, a.overlayKnown = a.overlayFirst, false
 	a.content, a.statusSeen = "", false
+	a.loaded = map[string]int{}
 	a.reloads++ // a settle from before this start never marks it settled
 	a.mu.Unlock()
 	go a.watch(w)
