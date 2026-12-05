@@ -69,7 +69,9 @@ func (l library) Keep(ctx context.Context, path string) (string, error) {
 	// The kept copy stays when the handle closes: it leaves only when the cache makes room.
 	_ = c.LibraryClose(ctx, h.Handle)
 	if h.Path == "" {
-		return "", errors.New("the device's library cache is full")
+		// TECHO5 read it from the share without keeping it: today's limit for keeping files is used
+		// up, or the file does not fit in the cache or in the device's free space.
+		return "", errors.New("the device can't keep a copy of it right now. Today's limit for keeping library files may be used up (try again tomorrow, or raise it in the device's setup page under System > Libraries > Storage), or there's no room for it")
 	}
 	return h.Path, nil
 }
