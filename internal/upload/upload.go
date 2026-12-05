@@ -418,7 +418,7 @@ func (s *Server) save(r io.Reader, clientName string) (string, error) {
 			return "", fmt.Errorf("%s: %w", name, err)
 		}
 		sys = zs
-		if zf.UncompressedSize64 > unpackOver {
+		if keepUnpacked(zs, zf) {
 			// RetroArch would unpack it into the add-on's memory-only scratch folder at each play:
 			// a big game is kept unpacked instead.
 			un, err := s.unpack(zf)
@@ -492,6 +492,14 @@ func (s *Server) copyWithRoom(w io.Writer, r io.Reader) error {
 // zipped game into the add-on's memory-only scratch folder (tmp_mb in addon.json) each time it is
 // played, and a big one (N64, GBA) would not fit beside everything else there.
 var unpackOver uint64 = 16 << 20
+
+// keepUnpacked says a zipped game is kept on the device unpacked: a big one, and every N64 game.
+// The N64 core cannot open a zip, so RetroArch would unpack it into the scratch folder, and a second
+// N64 game restarts RetroArch (addon/reload.go) with the file its log names, which must still be
+// there and carry the game's own name.
+func keepUnpacked(sys System, zf *zip.File) bool {
+	return zf.UncompressedSize64 > unpackOver || sys.Dir == "n64"
+}
 
 // zipSystem is the system of the first game file inside a zip, and that file.
 func (s *Server) zipSystem(f *os.File) (System, *zip.File, error) {

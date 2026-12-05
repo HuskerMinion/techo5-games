@@ -132,14 +132,24 @@ func (s *Supervisor) Run(ctx context.Context, p Plan) error {
 		}
 	}
 	crashes := 0
+	first := p.Main.Argv // what a crash restarts with (RetroArch's menu), not a Restart's game
 	for {
+		s.mu.Lock()
+		if s.next != nil { // a Restart while Main was not running (waiting after a crash)
+			p.Main.Argv, s.next = s.next, nil
+		}
+		s.mu.Unlock()
 		pr, err := s.start(p.Main)
 		if err != nil {
 			return err
 		}
 		s.mu.Lock()
 		s.cur = pr
+		restarting := s.next != nil // a Restart while this one started: it found nothing to stop
 		s.mu.Unlock()
+		if restarting {
+			go pr.stop(s.Grace)
+		}
 		if err := s.waitReady(ctx, p.Main, pr); err == nil {
 			for _, a := range p.After {
 				// The display's socket is there before its outputs are: a step that talks to them
@@ -180,6 +190,7 @@ func (s *Supervisor) Run(ctx context.Context, p Plan) error {
 			p.Main.Argv = next
 			continue
 		}
+		p.Main.Argv = first
 		crashes++
 		s.Log.Error("session: exited", "proc", p.Main.Name, "err", pr.err, "crashes", crashes)
 		if tail := lastLines(p.MainLog, crashLines); tail != "" {

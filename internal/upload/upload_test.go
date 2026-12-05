@@ -290,6 +290,27 @@ func TestBigZipUnpacked(t *testing.T) {
 	assertNoTemp(t, f.s.Dir)
 }
 
+// A small N64 game in a zip is kept unpacked too: the N64 core cannot open a zip, and a second N64
+// game restarts RetroArch with the game's own file. A small C64 zip stays zipped (VICE opens zips).
+func TestSmallN64ZipUnpacked(t *testing.T) {
+	f := newFixture(t)
+	c := f.login(t)
+	w := f.do(uploadReq(t, c, map[string][]byte{
+		"Small N64.zip": zipWith(t, "Small.z64"),
+		"Small C64.zip": zipWith(t, "Small.d64"),
+	}))
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("upload: %d", w.Code)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.s.Dir, "n64", "Small.z64")); err != nil || string(b) != "data" {
+		t.Fatalf("N64 unpacked: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.s.Dir, "c64", "Small C64.zip")); err != nil {
+		t.Errorf("C64 zip: %v", err)
+	}
+	assertNoTemp(t, f.s.Dir)
+}
+
 func TestClearTemp(t *testing.T) {
 	s := &Server{Dir: t.TempDir()}
 	for _, n := range []string{".upload-1", ".unpack-2", "Game.nes"} {

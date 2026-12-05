@@ -224,7 +224,7 @@ func (s *Server) placeKept(ctx context.Context, p, name, kept string, sys System
 			f.Close()
 			return "", errors.New(name + ": " + err.Error())
 		}
-		if zf.UncompressedSize64 > unpackOver {
+		if keepUnpacked(zs, zf) {
 			// As with an upload: RetroArch would unpack a big game into the memory-only scratch
 			// folder at each play, so it is kept unpacked on the device instead (and the cache may
 			// drop the zip).

@@ -72,3 +72,53 @@ func TestKeyboardOverrideFreesLightGunKeys(t *testing.T) {
 		}
 	}
 }
+
+// A crash after a Restart starts Main with its first command line again (RetroArch's menu), not the
+// game the Restart gave; and a Restart while Main waits after a crash is used by the next start.
+func TestSuperviseCrashAfterRestart(t *testing.T) {
+	d := t.TempDir()
+	mark := func(n string) string { return filepath.Join(d, n) }
+	argv := func(n string) []string {
+		return []string{"/bin/sh", "-c", "trap 'exit 1' TERM; touch " + mark(n) + "; sleep 30 & wait"}
+	}
+	crash := func(n string) []string { return []string{"/bin/sh", "-c", "touch " + mark(n) + "; exit 1"} }
+	wait := func(f string) {
+		t.Helper()
+		for i := 0; i < 250; i++ {
+			if _, err := os.Stat(mark(f)); err == nil {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("%s never started", f)
+	}
+	p := Plan{Main: Proc{Name: "m", Argv: argv("first")}}
+	s := &Supervisor{Grace: 2 * time.Second, MaxRestarts: 5, RestartWait: 300 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx, p) }()
+	wait("first")
+	os.Remove(mark("first"))
+	s.Restart(crash("game")) // the restarted game crashes at once
+	wait("game")
+	wait("first") // the crash restart is the first command line
+	// A Restart during the wait after a crash: the next start is its game.
+	os.Remove(mark("first"))
+	s.Restart(crash("game2"))
+	wait("game2")
+	s.Restart(argv("game3")) // lands in the wait after game2's crash
+	wait("game3")
+	if _, err := os.Stat(mark("first")); err == nil {
+		t.Error("the wait's Restart was lost: the first command line started")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("did not stop")
+	}
+}
